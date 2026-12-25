@@ -1,6 +1,6 @@
 import { zip } from './zip.js';
 import { tableCols } from './table.js';
-import { applySpec, specForColumn, evaluate, dateSerial, timeFraction, num, columnIndex } from './sheet.js';
+import { applySpec, specForColumn, evaluate, dateSerial, timeFraction, num, columnIndex, paramIndex } from './sheet.js';
 
 const esc = s => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -43,6 +43,9 @@ function columnTypes(rows) {
   return types;
 }
 
+const SETTINGS_SHEET = 'الإعدادات';
+const SETTINGS_REF = "'الإعدادات'!$B$";
+
 function translate(expr, rowNum, t) {
   let e = expr;
   let guard = 0;
@@ -50,11 +53,40 @@ function translate(expr, rowNum, t) {
     const a = e.indexOf('[');
     const b = e.indexOf(']', a);
     if (b < 0) return null;
-    const ci = columnIndex(t, e.slice(a + 1, b).trim());
-    if (ci < 0) return null;
-    e = e.slice(0, a) + colName(ci + 1) + rowNum + e.slice(b + 1);
+    const name = e.slice(a + 1, b).trim();
+    const ci = columnIndex(t, name);
+    if (ci >= 0) {
+      e = e.slice(0, a) + colName(ci + 1) + rowNum + e.slice(b + 1);
+      continue;
+    }
+    const pi = paramIndex(t, name);
+    if (pi < 0) return null;
+    e = e.slice(0, a) + SETTINGS_REF + (pi + 2) + e.slice(b + 1);
   }
   return e;
+}
+
+function settingsSheetXml(t) {
+  let s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + `<dimension ref="A1:B${t.params.length + 1}"/>`
+    + '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>'
+    + '<sheetFormatPr defaultRowHeight="18"/>'
+    + '<cols><col min="1" max="1" width="26" customWidth="1"/><col min="2" max="2" width="16" customWidth="1"/></cols>'
+    + '<sheetData><row r="1" ht="20" customHeight="1">'
+    + '<c r="A1" s="1" t="inlineStr"><is><t>الإعداد</t></is></c>'
+    + '<c r="B1" s="1" t="inlineStr"><is><t>القيمة</t></is></c></row>';
+  t.params.forEach((p, i) => {
+    const r = i + 2;
+    s += `<row r="${r}"><c r="A${r}" s="2" t="inlineStr"><is><t xml:space="preserve">${esc(p.name)}</t></is></c>`;
+    const time = timeFraction(p.value);
+    const n = num(p.value);
+    if (time != null && !/^-?\d+$/.test(p.value)) s += `<c r="B${r}" s="5"><v>${time}</v></c>`;
+    else if (n != null) s += `<c r="B${r}" s="3"><v>${n}</v></c>`;
+    else s += `<c r="B${r}" s="2" t="inlineStr"><is><t xml:space="preserve">${esc(p.value)}</t></is></c>`;
+    s += '</row>';
+  });
+  return s + '</sheetData><pageMargins left="0.4" right="0.4" top="0.6" bottom="0.6" header="0.3" footer="0.3"/></worksheet>';
 }
 
 function dataRowXml(rowNum, cells, types, tableRow, t) {
@@ -187,6 +219,7 @@ export function buildXlsx(table, spec) {
         + '<Default Extension="xml" ContentType="application/xml"/>'
         + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
         + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        + (t.params.length ? '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' : '')
         + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
         + '</Types>'
     },
@@ -199,7 +232,9 @@ export function buildXlsx(table, spec) {
     {
       name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-        + '<workbookPr/><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>'
+        + '<workbookPr/><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/>'
+        + (t.params.length ? '<sheet name="الإعدادات" sheetId="2" r:id="rId3"/>' : '')
+        + '</sheets>'
         + '<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'
     },
     {
@@ -207,10 +242,12 @@ export function buildXlsx(table, spec) {
         + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
         + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        + (t.params.length ? '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' : '')
         + '</Relationships>'
     },
     { name: 'xl/styles.xml', data: STYLES },
     { name: 'xl/worksheets/sheet1.xml', data: sheet }
   ];
+  if (t.params.length) files.push({ name: 'xl/worksheets/sheet2.xml', data: settingsSheetXml(t) });
   return zip(files);
 }

@@ -12,6 +12,8 @@ public final class TableParser {
         public java.util.List<Sheet.Spec> formulas = new java.util.ArrayList<>();
         /** رقم صف الإجمالي جوه rows، أو -1. */
         public int totalsRow = -1;
+        /** ثوابت الشيت (بداية الدوام، سعر الساعة...) تتكتب في ورقة إعدادات والمعادلات تشاور عليها. */
+        public java.util.List<Sheet.Param> params = new java.util.ArrayList<>();
         public List<String> headers = new ArrayList<>();
         public List<List<String>> rows = new ArrayList<>();
 

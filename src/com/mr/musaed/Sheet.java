@@ -6,6 +6,11 @@ import java.util.List;
 /** يقرأ خطة الشيت (الأعمدة المحسوبة) ويحوّلها معادلات، ويحسب القيم للعرض في CSV/Word/PDF. */
 public final class Sheet {
 
+    public static class Param {
+        public String name;
+        public String value;
+    }
+
     public static class Spec {
         public String column;
         public String expr;      // تعبير بمراجع أسماء أعمدة بين أقواس: [الانصراف] - [الحضور]
@@ -32,6 +37,7 @@ public final class Sheet {
     public static void apply(TableParser.Table t, String plan) {
         if (t == null) return;
         t.formulas.clear();
+        t.params.clear();
         t.totalsRow = -1;
         for (int i = 0; i < t.rows.size(); i++) {
             if (isTotalsRow(t.rows.get(i))) {
@@ -39,8 +45,13 @@ public final class Sheet {
                 break;
             }
         }
-        // ١) معادلات من الخطة
+        // ٠) ثوابت الشيت
         if (plan != null && !plan.trim().isEmpty()) {
+            for (String raw : plan.split("\n")) {
+                Param pm = parseParam(raw);
+                if (pm != null) t.params.add(pm);
+            }
+            // ١) معادلات من الخطة
             for (String raw : plan.split("\n")) {
                 Spec s = parseLine(raw, t);
                 if (s != null) t.formulas.add(s);
@@ -68,6 +79,34 @@ public final class Sheet {
             s.duration = isDurationHeader(header);
             t.formulas.add(s);
         }
+    }
+
+    /** «ثابت: بداية الدوام = 09:00» */
+    static Param parseParam(String raw) {
+        String line = raw == null ? "" : raw.trim();
+        if (line.isEmpty() || !line.contains("=")) return null;
+        String low = line.toLowerCase();
+        if (!(low.contains("ثابت") || low.contains("إعداد") || low.contains("اعداد") || low.contains("constant"))) return null;
+        int eq = line.indexOf('=');
+        String name = line.substring(0, eq)
+                .replaceAll("(?i)ثابت|إعداد|اعداد|constant|:|-|\\*", " ").trim();
+        String value = line.substring(eq + 1).trim();
+        // القيمة بس: أول توكن (وقت أو رقم أو كلمة)
+        String[] parts = value.split("\\s+");
+        value = parts.length > 0 ? parts[0] : "";
+        if (name.isEmpty() || value.isEmpty()) return null;
+        if (name.length() > 40) name = name.substring(0, 40);
+        Param p = new Param();
+        p.name = name;
+        p.value = value;
+        return p;
+    }
+
+    public static int paramIndex(TableParser.Table t, String name) {
+        for (int i = 0; i < t.params.size(); i++) {
+            if (t.params.get(i).name.equals(name)) return i;
+        }
+        return -1;
     }
 
     private static Spec parseLine(String raw, TableParser.Table t) {
@@ -184,8 +223,14 @@ public final class Sheet {
                 if (b < 0) return null;
                 String name = e.substring(a + 1, b).trim();
                 int ci = columnIndex(t, name);
-                if (ci < 0) return null;
-                String raw = cell(t, r, ci);
+                String raw;
+                if (ci >= 0) {
+                    raw = cell(t, r, ci);
+                } else {
+                    int pi = paramIndex(t, name);
+                    if (pi < 0) return null;
+                    raw = t.params.get(pi).value;
+                }
                 Double v = timeFraction(raw);
                 if (v == null) v = num(raw);
                 if (v == null) return null;

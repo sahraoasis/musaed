@@ -110,14 +110,38 @@ function parseLine(raw, t) {
 }
 
 /** يبني مواصفات الأعمدة المحسوبة من مواصفات الفريق ويعلّم صف الإجمالي. */
+function parseParam(raw) {
+  const line = String(raw || '').trim();
+  if (!line.includes('=')) return null;
+  const low = line.toLowerCase();
+  if (!(low.includes('ثابت') || low.includes('إعداد') || low.includes('اعداد') || low.includes('constant'))) return null;
+  const eq = line.indexOf('=');
+  let name = line.slice(0, eq).replace(/ثابت|إعداد|اعداد|constant|:|-|\*/gi, ' ').trim();
+  let value = line.slice(eq + 1).trim().split(/\s+/)[0] || '';
+  if (!name || !value) return null;
+  if (name.length > 40) name = name.slice(0, 40);
+  return { name, value };
+}
+
+export function paramIndex(t, name) {
+  return (t.params || []).findIndex(p => p.name === String(name).trim());
+}
+
 export function applySpec(t, spec) {
   if (!t) return t;
   t.formulas = [];
+  t.params = [];
   t.totalsRow = -1;
   t.rows.forEach((r, i) => { if (t.totalsRow < 0 && isTotalsRow(r)) t.totalsRow = i; });
-  if (spec) for (const line of String(spec).split('\n')) {
-    const s = parseLine(line, t);
-    if (s) t.formulas.push(s);
+  if (spec) {
+    for (const line of String(spec).split('\n')) {
+      const p = parseParam(line);
+      if (p) t.params.push(p);
+    }
+    for (const line of String(spec).split('\n')) {
+      const s = parseLine(line, t);
+      if (s) t.formulas.push(s);
+    }
   }
   const cols = Math.max(1, t.headers ? t.headers.length : 1);
   for (let c = 0; c < cols; c++) {
@@ -140,8 +164,13 @@ export function evaluate(t, r, spec) {
     if (b < 0) return null;
     const name = e.slice(a + 1, b).trim();
     const ci = columnIndex(t, name);
-    if (ci < 0) return null;
-    const raw = String((t.rows[r] || [])[ci] == null ? '' : (t.rows[r] || [])[ci]);
+    let raw;
+    if (ci >= 0) raw = String((t.rows[r] || [])[ci] == null ? '' : (t.rows[r] || [])[ci]);
+    else {
+      const pi = paramIndex(t, name);
+      if (pi < 0) return null;
+      raw = String(t.params[pi].value);
+    }
     let v = timeFraction(raw);
     if (v == null) v = num(raw);
     if (v == null) return null;

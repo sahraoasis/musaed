@@ -99,6 +99,7 @@ public final class XlsxWriter {
                         + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
                         + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
                         + "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+                        + (t.params.isEmpty() ? "" : "<Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
                         + "<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>"
                         + "</Types>");
         put(zip, "_rels/.rels",
@@ -111,16 +112,20 @@ public final class XlsxWriter {
                         + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
                         + "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
                         + "<workbookPr/>"
-                        + "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+                        + "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/>"
+                        + (t.params.isEmpty() ? "" : "<sheet name=\"" + SETTINGS_SHEET + "\" sheetId=\"2\" r:id=\"rId3\"/>")
+                        + "</sheets>"
                         + "<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
         put(zip, "xl/_rels/workbook.xml.rels",
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                         + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
                         + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
                         + "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>"
+                        + (t.params.isEmpty() ? "" : "<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/>")
                         + "</Relationships>");
         put(zip, "xl/styles.xml", STYLES);
         put(zip, "xl/worksheets/sheet1.xml", sheet.toString());
+        if (!t.params.isEmpty()) put(zip, "xl/worksheets/sheet2.xml", settingsSheet(t));
         zip.close();
         return bos.toByteArray();
     }
@@ -173,6 +178,45 @@ public final class XlsxWriter {
         int n = 0;
         for (int i = 0; i < v.length(); i++) n += v.charAt(i) < 0x0600 ? 1 : 2;
         return Math.max(0, Math.min(60, n));
+    }
+
+    /** ورقة الإعدادات: كل ثابت في خانة، والمعادلات بتشاور عليها. */
+    private static String settingsSheet(TableParser.Table t) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+        sb.append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+        sb.append("<dimension ref=\"A1:B").append(t.params.size() + 1).append("\"/>");
+        sb.append("<sheetViews><sheetView rightToLeft=\"1\" workbookViewId=\"0\"/></sheetViews>");
+        sb.append("<sheetFormatPr defaultRowHeight=\"18\"/>");
+        sb.append("<cols><col min=\"1\" max=\"1\" width=\"26\" customWidth=\"1\"/>")
+                .append("<col min=\"2\" max=\"2\" width=\"16\" customWidth=\"1\"/></cols>");
+        sb.append("<sheetData>");
+        sb.append("<row r=\"1\" ht=\"20\" customHeight=\"1\">");
+        sb.append("<c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t>الإعداد</t></is></c>");
+        sb.append("<c r=\"B1\" s=\"1\" t=\"inlineStr\"><is><t>القيمة</t></is></c>");
+        sb.append("</row>");
+        int r = 2;
+        for (Sheet.Param p : t.params) {
+            String v = p.value == null ? "" : p.value.trim();
+            sb.append("<row r=\"").append(r).append("\">");
+            sb.append("<c r=\"A").append(r).append("\" s=\"2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+                    .append(esc(p.name)).append("</t></is></c>");
+            Double time = Sheet.timeFraction(v);
+            Double num = Sheet.num(v);
+            if (time != null && !v.matches("-?\\d+")) {
+                sb.append("<c r=\"B").append(r).append("\" s=\"5\"><v>").append(time).append("</v></c>");
+            } else if (num != null) {
+                sb.append("<c r=\"B").append(r).append("\" s=\"3\"><v>").append(num).append("</v></c>");
+            } else {
+                sb.append("<c r=\"B").append(r).append("\" s=\"2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+                        .append(esc(v)).append("</t></is></c>");
+            }
+            sb.append("</row>");
+            r++;
+        }
+        sb.append("</sheetData><pageMargins left=\"0.4\" right=\"0.4\" top=\"0.6\" bottom=\"0.6\" header=\"0.3\" footer=\"0.3\"/>");
+        sb.append("</worksheet>");
+        return sb.toString();
     }
 
     private static boolean isEmpty(List<String> r) {
@@ -308,11 +352,19 @@ public final class XlsxWriter {
             if (b < 0) break;
             String name = e.substring(a + 1, b).trim();
             int ci = Sheet.columnIndex(t, name);
-            if (ci < 0) return null;
-            e = e.substring(0, a) + col(ci + 1) + rowNum + e.substring(b + 1);
+            if (ci >= 0) {
+                e = e.substring(0, a) + col(ci + 1) + rowNum + e.substring(b + 1);
+                continue;
+            }
+            int pi = Sheet.paramIndex(t, name);
+            if (pi < 0) return null;
+            e = e.substring(0, a) + SETTINGS_REF + (pi + 2) + e.substring(b + 1);
         }
         return e;
     }
+
+    static final String SETTINGS_SHEET = "الإعدادات";
+    static final String SETTINGS_REF = "'الإعدادات'!$B$";
 
     static boolean isNumber(String v) {
         if (v == null) return false;
