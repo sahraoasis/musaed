@@ -1,0 +1,95 @@
+package com.mr.musaed;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+public class Prefs {
+    private final SharedPreferences sp;
+
+    public Prefs(Context c) {
+        sp = c.getSharedPreferences("musaed", Context.MODE_PRIVATE);
+    }
+
+    public String defaultProvider() {
+        String v = sp.getString("provider", "");
+        if (v == null || v.isEmpty()) return "gemini";
+        return v;
+    }
+
+    public void setDefaultProvider(String id) {
+        sp.edit().putString("provider", id).apply();
+    }
+
+    public String apiKey(String id) {
+        return Crypto.dec(sp.getString("key_" + id, ""));
+    }
+
+    public void setApiKey(String id, String value) {
+        sp.edit().putString("key_" + id, Crypto.enc(value == null ? "" : value.trim())).apply();
+    }
+
+    public boolean hasKey(String id) {
+        return !apiKey(id).isEmpty();
+    }
+
+    public String model(String id) {
+        String m = sp.getString("model_" + id, "");
+        if (m == null || m.trim().isEmpty()) return Providers.get(id).model;
+        return m.trim();
+    }
+
+    public void setModel(String id, String m) {
+        sp.edit().putString("model_" + id, m == null ? "" : m.trim()).apply();
+    }
+
+    public boolean ttsOn() {
+        return sp.getBoolean("tts", true);
+    }
+
+    public void setTtsOn(boolean on) {
+        sp.edit().putBoolean("tts", on).apply();
+    }
+
+    public String webSite() {
+        String v = sp.getString("webs", "chatgpt");
+        return v == null ? "chatgpt" : v;
+    }
+
+    public void setWebSite(String v) {
+        sp.edit().putString("webs", v).apply();
+    }
+
+    public String city() {
+        String v = sp.getString("city", "القاهرة");
+        return (v == null || v.trim().isEmpty()) ? "القاهرة" : v.trim();
+    }
+
+    public void setCity(String v) {
+        sp.edit().putString("city", v).apply();
+    }
+
+    public long updateCheckedAt() {
+        return sp.getLong("upd_at", 0L);
+    }
+
+    public void setUpdateCheckedAt(long t) {
+        sp.edit().putLong("upd_at", t).apply();
+    }
+
+    public String updateTag() {
+        return sp.getString("upd_tag", "");
+    }
+
+    public String updateUrl() {
+        return sp.getString("upd_url", "");
+    }
+
+    public void setUpdate(String tag, String url) {
+        sp.edit().putString("upd_tag", tag == null ? "" : tag)
+                .putString("upd_url", url == null ? "" : url).apply();
+    }
+
+    public void clearUpdate() {
+        sp.edit().remove("upd_tag").remove("upd_url").apply();
+    }
+}
