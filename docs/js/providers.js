@@ -15,6 +15,21 @@ export const PROVIDERS = [
 export const SYSTEM = 'أنت «مساعدي»، مساعد عربي. ردودك بالعربي وبأسلوب بسيط ومباشر من غير مقدمات. '
   + 'خلي الرد قصير (٢ إلى ٤ جمل) إلا لو المستخدم طلب تفصيل، ولو فيه خطوات اكتبها كنقاط قصيرة.';
 
+export const TABLE_RULE = 'المستخدم طلب جدول/شيت. ردك لازم يكون جدول Markdown واحد بس: '
+  + 'سطر العناوين، وبعده سطر فاصل فيه شرطات مثل |---|---|، وبعده صفوف البيانات. '
+  + 'ممنوع تكتب نقاط أو شرح أو مقدمات قبل الجدول أو بعده. خلي الخانة فاضية لو القيمة مش معروفة.';
+
+const TABLE_WORDS = ['جدول', 'شيت', 'اكسل', 'إكسل', 'excel', 'sheet', 'spreadsheet', 'xlsx', 'csv', 'حضور', 'انصراف', 'فاتورة'];
+
+export function wantsTable(q) {
+  const s = (q || '').toLowerCase();
+  return TABLE_WORDS.some(w => s.includes(w));
+}
+
+export function systemFor(q) {
+  return wantsTable(q) ? SYSTEM + '\n\n' + TABLE_RULE : SYSTEM;
+}
+
 export const GEMINI_CHAIN = ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-flash-latest'];
 
 export const byId = id => PROVIDERS.find(p => p.id === id) || PROVIDERS[0];
@@ -53,7 +68,7 @@ async function attempt(providerId, key, model, question, timeoutMs) {
     url = p.url + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
     body = {
       contents: [{ role: 'user', parts: [{ text: question }] }],
-      systemInstruction: { parts: [{ text: SYSTEM }] },
+      systemInstruction: { parts: [{ text: systemFor(question) }] },
       generationConfig: { temperature: 0.6, maxOutputTokens: 900 }
     };
   } else {
@@ -62,7 +77,7 @@ async function attempt(providerId, key, model, question, timeoutMs) {
     if (p.id === 'openrouter') { headers['HTTP-Referer'] = location.origin; headers['X-Title'] = 'Musaed Web'; }
     body = {
       model, temperature: 0.6, max_tokens: 900,
-      messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: question }]
+      messages: [{ role: 'system', content: systemFor(question) }, { role: 'user', content: question }]
     };
   }
   let res, raw;

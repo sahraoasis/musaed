@@ -1,7 +1,7 @@
 import { PROVIDERS, byId, ask } from './providers.js';
 import { runEnsemble, ensembleAvailable, readyProviders } from './ensemble.js';
 import { runCommand } from './commands.js';
-import { detectTable, tableCsv } from './table.js';
+import { detectTable, detectOrBuild, tableCsv } from './table.js';
 import { buildXlsx } from './xlsx.js';
 import { buildDocx } from './docx.js';
 import { buildProject } from './project.js';
@@ -196,9 +196,9 @@ async function send(text) {
     if (!key) { finish(q, 'مفيش مفتاح لـ ' + p.label + '. افتح الإعدادات وحط المفتاح.', null); return; }
     const useEns = state.ensemble && ensembleAvailable(state);
     if (useEns) {
-      setStatus('بدمج المزودين…');
+      setStatus('الفريق شغال: تخطيط ← تنفيذ ← مراجعة');
       const r = await runEnsemble(state, q, setStatus);
-      if (r.ok) finish(q, r.text, r.merged ? 'مدموج من: ' + r.used.join(' + ') : null);
+      if (r.ok) finish(q, r.text, r.merged ? 'فريق: ' + r.used.join(' + ') + ' — تخطيط ← تنفيذ ← مراجعة' : null);
       else finish(q, r.error, null);
     } else {
       setStatus('بيفكر…');
@@ -295,13 +295,12 @@ function stamp() {
 function openSaveMenu() {
   const text = el.reply.textContent || '';
   if (!text.trim()) { toast('مفيش رد'); return; }
-  const table = detectTable(text);
+  const found = detectTable(text);
+  const table = found || detectOrBuild(text);
   const items = [];
-  if (table) {
-    items.push(['Excel (xlsx)', () => saveAs(buildXlsx(table), `musaed-table-${stamp()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')]);
-    items.push(['CSV', () => saveAs(new TextEncoder().encode(tableCsv(table)), `musaed-table-${stamp()}.csv`, 'text/csv')]);
-    items.push(['Word (docx)', () => saveAs(buildDocx('مساعدي', text, table), `musaed-doc-${stamp()}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')]);
-  }
+  items.push(['Excel (xlsx)', () => saveAs(buildXlsx(table), `musaed-table-${stamp()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')]);
+  items.push(['CSV', () => saveAs(new TextEncoder().encode(tableCsv(table)), `musaed-table-${stamp()}.csv`, 'text/csv')]);
+  items.push(['Word (docx)', () => saveAs(buildDocx('مساعدي', text, table), `musaed-doc-${stamp()}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')]);
   items.push(['PDF (طباعة → حفظ كـPDF)', () => printText(text)]);
   items.push(['TXT', () => saveAs(new TextEncoder().encode(text), `musaed-doc-${stamp()}.txt`, 'text/plain')]);
 
@@ -311,7 +310,7 @@ function openSaveMenu() {
   inner.className = 'panel-inner';
   const h = document.createElement('div');
   h.className = 'panel-head';
-  h.innerHTML = '<h2>' + (table ? 'احفظ الجدول كملف' : 'احفظ الرد كملف') + '</h2>';
+  h.innerHTML = '<h2>' + (found ? 'احفظ الجدول كملف' : 'احفظ الرد كملف') + '</h2>';
   const close = document.createElement('button');
   close.className = 'icon-btn';
   close.textContent = '✕';
@@ -435,10 +434,10 @@ el.input.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
 $('btnSettings').onclick = () => { renderProviders(); el.settings.classList.remove('hidden'); };
 $('btnCloseSettings').onclick = () => el.settings.classList.add('hidden');
 el.mode.onclick = () => {
-  if (!ensembleAvailable(state)) { toast('الدمج محتاج مفتاحين على الأقل — ضيف مفتاح تاني من الإعدادات'); return; }
+  if (!ensembleAvailable(state)) { toast('وضع الفريق محتاج مفتاحين على الأقل — ضيف مفتاح تاني من الإعدادات'); return; }
   state.ensemble = !state.ensemble;
   saveState(); updateChrome();
-  toast(state.ensemble ? 'وضع الدمج شغال' : 'وضع سريع (مزود واحد)');
+  toast(state.ensemble ? 'وضع الفريق شغال (تخطيط ← تنفيذ ← مراجعة)' : 'وضع سريع (مزود واحد)');
 };
 $('btnCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(el.reply.textContent || ''); toast('اتنسخ'); }

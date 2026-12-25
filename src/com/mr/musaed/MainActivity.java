@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private LinearLayout chipsBox;
     private LinearLayout updateBar;
     private TextView tvMerged;
+    private TableParser.Table quickTable;
     private TextView btnMode;
     private Runnable pendingSave = null;
     private ScrollView scroller;
@@ -149,7 +150,17 @@ public class MainActivity extends Activity {
             updateModeChip();
             Ui.toast(this, prefs.ensembleOn() ? "وضع الدمج شغال" : "وضع سريع (مزود واحد)");
         });
-        findViewById(R.id.btnSaveFile).setOnClickListener(v -> saveReplyAsFile());
+        findViewById(R.id.btnSaveFile).setOnClickListener(v -> {
+            if (quickTable != null) {
+                doSave("Excel (xlsx)", tvReply.getText().toString(), quickTable);
+            } else {
+                saveReplyAsFile();
+            }
+        });
+        findViewById(R.id.btnSaveFile).setOnLongClickListener(v -> {
+            saveReplyAsFile();
+            return true;
+        });
         findViewById(R.id.btnSaveCode).setOnClickListener(v -> saveReplyCode());
         findViewById(R.id.btnProject).setOnClickListener(v -> exportProject(tvReply.getText().toString()));
         findViewById(R.id.btnClear).setOnClickListener(v -> {
@@ -426,7 +437,7 @@ public class MainActivity extends Activity {
                 return;
             }
             final boolean useEnsemble = prefs.ensembleOn() && Ensemble.available(prefs);
-            setStatus(useEnsemble ? "بدمج المزودين…" : "بيفكر…");
+            setStatus(useEnsemble ? "الفريق شغال: تخطيط ← تنفيذ ← مراجعة" : "بيفكر…");
             aiStart = System.currentTimeMillis();
             ui.removeCallbacks(aiTicker);
             ui.postDelayed(aiTicker, 5000);
@@ -438,7 +449,7 @@ public class MainActivity extends Activity {
                     final Ensemble.Result er = Ensemble.run(prefs, q, cb);
                     ui.post(() -> {
                         if (er.ok) {
-                            String note = er.merged ? ("مدموج من: " + joinLabels(er.used)) : null;
+                            String note = er.merged ? ("فريق: " + joinLabels(er.used) + " — تخطيط ← تنفيذ ← مراجعة") : null;
                             finish(q, er.text, note);
                         } else {
                             finish(q, er.error);
@@ -504,22 +515,17 @@ public class MainActivity extends Activity {
             Ui.toast(this, "مفيش رد أحفظه");
             return;
         }
-        final TableParser.Table table = TableParser.detect(text);
+        final TableParser.Table table = TableParser.detectOrBuild(text);
         final List<String> labels = new ArrayList<>();
-        if (table != null) {
-            labels.add("Excel (xlsx)");
-            labels.add("CSV");
-            labels.add("Word (docx)");
-        }
+        labels.add("Excel (xlsx)");
+        labels.add("CSV");
+        labels.add("Word (docx)");
         labels.add("PDF");
         labels.add("TXT");
-        new AlertDialog.Builder(this)
-                .setTitle(table != null ? "احفظ الجدول كملف" : "احفظ الرد كملف")
-                .setItems(labels.toArray(new String[0]), (d, which) -> {
-                    String choice = labels.get(which);
-                    doSave(choice, text, table);
-                })
-                .show();
+        Ui.choose(this, "احفظ الرد كملف", labels, which -> {
+            String choice = labels.get(which);
+            doSave(choice, text, table);
+        });
     }
 
     private void doSave(final String choice, final String text, final TableParser.Table table) {
@@ -542,18 +548,19 @@ public class MainActivity extends Activity {
 
     private Out buildExport(String choice, String text, TableParser.Table table) throws Exception {
         Out o = new Out();
+        TableParser.Table t = table != null ? table : TableParser.fromText(text);
         if (choice.startsWith("Excel")) {
             o.name = Exports.safeName("musaed-table", "xlsx");
             o.mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-            o.data = XlsxWriter.build(table);
+            o.data = XlsxWriter.build(t);
         } else if (choice.equals("CSV")) {
             o.name = Exports.safeName("musaed-table", "csv");
             o.mime = "text/csv";
-            o.data = Exports.csvBytes(table);
+            o.data = Exports.csvBytes(t);
         } else if (choice.startsWith("Word")) {
             o.name = Exports.safeName("musaed-doc", "docx");
             o.mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-            o.data = DocxWriter.build("مساعدي", text, table);
+            o.data = DocxWriter.build("مساعدي", text, t);
         } else if (choice.equals("PDF")) {
             o.name = Exports.safeName("musaed-doc", "pdf");
             o.mime = "application/pdf";
@@ -615,24 +622,23 @@ public class MainActivity extends Activity {
     }
 
     private void offerShare(final String name, final byte[] data, final String mime) {
-        new AlertDialog.Builder(this)
-                .setMessage("اتحفظ في التنزيلات: " + name)
-                .setPositiveButton("مشاركة", (d, w) -> {
-                    try {
-                        android.net.Uri u = Exports.stageForShare(this, name, data);
-                        Exports.share(this, u, mime, "ملف من مساعدي");
-                    } catch (Exception e) {
-                        Ui.toast(this, "مش قادر أشارك الملف");
-                    }
-                })
-                .setNegativeButton("تمام", null)
-                .show();
+        Ui.confirm(this, "اتحفظ في التنزيلات: " + name, "مشاركة", () -> {
+            try {
+                android.net.Uri u = Exports.stageForShare(this, name, data);
+                Exports.share(this, u, mime, "ملف من مساعدي");
+            } catch (Exception e) {
+                Ui.toast(this, "مش قادر أشارك الملف");
+            }
+        }, null);
     }
 
     private void showReply(String text) {
         cardReply.setVisibility(View.VISIBLE);
         tvReply.setText(text);
         boolean hasCode = !CodeBlocks.extract(text).isEmpty();
+        quickTable = TableParser.detect(text);
+        TextView saveBtn = findViewById(R.id.btnSaveFile);
+        saveBtn.setText(quickTable != null ? "احفظ Excel" : "احفظ كملف");
         findViewById(R.id.btnSaveCode).setVisibility(hasCode ? View.VISIBLE : View.GONE);
         findViewById(R.id.btnProject).setVisibility(hasCode ? View.VISIBLE : View.GONE);
         if (scroller != null) {

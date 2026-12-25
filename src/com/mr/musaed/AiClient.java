@@ -28,6 +28,27 @@ public final class AiClient {
             + "خلي الرد قصير (٢ إلى ٤ جمل) لأنه بيتقرأ بصوت عالي، إلا لو المستخدم طلب تفصيل. "
             + "لو السؤال محتاج خطوات، اكتبها كنقاط قصيرة.";
 
+    /** المستخدم طلب شيت/جدول؟ نلزم الموديل يرجّع جدول Markdown بدل نقاط. */
+    public static boolean wantsTable(String q) {
+        if (q == null) return false;
+        String s = q.toLowerCase();
+        String[] kw = {"جدول", "شيت", "اكسل", "إكسل", "excel", "sheet", "spreadsheet",
+                "xlsx", "csv", "حضور", "انصراف", "كشف حساب", "فاتورة"};
+        for (String k : kw) if (s.contains(k)) return true;
+        return false;
+    }
+
+    private static final String TABLE_RULE =
+            "المستخدم طلب جدول/شيت. ردك لازم يكون جدول Markdown واحد بس: "
+            + "سطر العناوين، وبعده سطر فاصل فيه شرطات مثل |---|---|، وبعده صفوف البيانات. "
+            + "ممنوع تكتب نقاط أو شرح أو مقدمات قبل الجدول أو بعده. "
+            + "خلي الخانة فاضية لو القيمة مش معروفة، ومتخترعش بيانات.";
+
+    /** تعليمات النظام المناسبة للسؤال. */
+    public static String systemFor(String q) {
+        return wantsTable(q) ? SYSTEM + "\n\n" + TABLE_RULE : SYSTEM;
+    }
+
     public static final int CONNECT_MS = 20000;
     /** لو الموديل مش موجود عند جيميني، بنجرب الـalias العام مرة واحدة. */
     private static final String GEMINI_FALLBACK_MODEL = "gemini-flash-latest";
@@ -166,7 +187,7 @@ public final class AiClient {
                 contents.put(turn);
                 body.put("contents", contents);
                 body.put("systemInstruction", new JSONObject().put("parts",
-                        new JSONArray().put(new JSONObject().put("text", SYSTEM))));
+                        new JSONArray().put(new JSONObject().put("text", systemFor(question)))));
                 body.put("generationConfig", new JSONObject()
                         .put("temperature", 0.6)
                         .put("maxOutputTokens", 900));
@@ -176,7 +197,7 @@ public final class AiClient {
                 JSONObject body = new JSONObject();
                 body.put("model", model);
                 JSONArray msgs = new JSONArray();
-                msgs.put(new JSONObject().put("role", "system").put("content", SYSTEM));
+                msgs.put(new JSONObject().put("role", "system").put("content", systemFor(question)));
                 msgs.put(new JSONObject().put("role", "user").put("content", question));
                 body.put("messages", msgs);
                 body.put("temperature", 0.6);

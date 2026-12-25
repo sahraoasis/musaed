@@ -1,4 +1,4 @@
-import { PROVIDERS, byId, ask } from './providers.js';
+import { PROVIDERS, byId, ask, wantsTable } from './providers.js';
 
 export function readyProviders(state) {
   const out = [];
@@ -17,72 +17,96 @@ export function ensembleAvailable(state) {
 }
 
 export function augment(question) {
+  if (wantsTable(question)) {
+    return question + '\n\n(تعليمات للنظام: المستخدم طلب جدول/شيت، فلازم الإجابة تكون '
+      + 'جدول Markdown كامل بس — سطر عناوين، سطر فاصل |---|---|، وصفوف بيانات. '
+      + 'ممنوع نقاط أو شرح. متخترعش بيانات مش موجودة.)';
+  }
   return question + '\n\n(تعليمات للنظام: لو الإجابة فيها بيانات جدولية اكتبها كجدول Markdown كامل '
     + 'بصف عنوان وصفوف، ولو فيها كود اكتبه في بلوك ``` مع اسم اللغة. '
     + 'خلي الجدول والكود جاهزين للنسخ، ومن غير أي كلام زيادة عنهم.)';
 }
 
-function reviewPrompt(question, draft, second) {
-  let s = 'السؤال الأصلي: ' + question + '\n\nمسودة أولى:\n' + draft + '\n\n';
-  if (second) s += 'مسودة تانية:\n' + second + '\n\n';
-  s += 'مطلوب منك: ادمج أفضل ما في المسودات، صحّح أي معلومة غلط أو ناقصة، ونظّم الإجابة النهائية بالعربي. '
-    + 'لو فيه بيانات جدولية اكتبها كجدول Markdown كامل، ولو فيه كود حطه في بلوك ``` مع اسم اللغة. '
-    + 'رجّع الإجابة النهائية بس من غير أي تعليق على المراجعة أو على المسودات.';
+function planPrompt(question) {
+  return 'أنت المخطِّط في فريق من ثلاث خطوات (تخطيط ← تنفيذ ← مراجعة).\n'
+    + 'طلب المستخدم: ' + question + '\n\n'
+    + 'اكتب خطة تنفيذ قصيرة جدًا (٥ سطر كحد أقصى) بالعربي:\n'
+    + '- لو الطلب جدول/شيت: اكتب أعمدة الجدول بالظبط (أسماء الأعمدة وترتيبها).\n'
+    + '- لو الطلب كود أو تطبيق: اكتب الملفات والدوال المطلوبة.\n'
+    + '- لو الطلب نص أو شرح: اكتب الأقسام الرئيسية بالترتيب.\n'
+    + 'ممنوع تكتب الإجابة نفسها. الخطة بس.';
+}
+
+function producePrompt(question, plan) {
+  let s = 'طلب المستخدم: ' + question + '\n\n';
+  if (plan && plan.trim()) s += 'خطة الفريق:\n' + plan.trim() + '\n\n';
+  s += 'نفّذ الطلب كامل وحوّله لمخرج نهائي جاهز للاستخدام:\n'
+    + '- جدول/شيت: جدول Markdown كامل بس (عناوين + صفوف)، من غير نقاط أو شرح.\n'
+    + '- كود: كود كامل في بلوك ``` مع اسم اللغة، جاهز للنسخ والتشغيل.\n'
+    + '- نص: الإجابة النهائية كاملة، من غير تعليق على الخطة.\n'
+    + 'لو فيه بيانات مش معروفة سيب الخانة فاضية، ومتخترعش أرقام أو أسماء.';
+  return s;
+}
+
+function reviewPrompt(question, plan, draft) {
+  let s = 'طلب المستخدم: ' + question + '\n\n';
+  if (plan && plan.trim()) s += 'خطة الفريق:\n' + plan.trim() + '\n\n';
+  s += 'المخرج اللي اتكتب:\n' + draft + '\n\n'
+    + 'مهمتك: راجع المخرج وصلّحه.\n'
+    + '- صحّح أي خطأ أو معلومة ناقصة، وكمّل أي جزء ناقص من الخطة.\n'
+    + '- حافظ على شكل المخرج: جدول Markdown كامل يفضل جدول، والكود يفضل كود كامل.\n'
+    + '- رجّع المخرج النهائي بس، من غير أي كلام عن المراجعة.';
   return s;
 }
 
 export async function runEnsemble(state, question, onStage) {
   const t0 = Date.now();
   const ps = readyProviders(state);
-  const timeoutSec = Math.min(state.timeoutSec || 120, 90);
+  const timeoutSec = Math.min(state.timeoutSec || 120, 60);
+
+  // مزود واحد: الطريق العادي
   if (ps.length < 2) {
     const p = byId(state.defaultProvider);
     const r = await ask(p.id, state.keys[p.id], state.model(p.id), question, { timeoutSec, onStage });
-    return { ok: r.ok, text: r.text, error: r.error, merged: false, used: r.ok ? [p.label] : [], tookMs: Date.now() - t0 };
-  }
-  const aug = augment(question);
-
-  if (ps.length === 2) {
-    const [a, b] = ps;
-    if (onStage) onStage(a.label + ' بيجهز الرد…');
-    const draft = await ask(a.id, state.keys[a.id], state.model(a.id), aug, { timeoutSec, onStage });
-    if (!draft.ok) {
-      if (onStage) onStage(b.label + ' بيجهز الرد…');
-      const alt = await ask(b.id, state.keys[b.id], state.model(b.id), aug, { timeoutSec, onStage });
-      if (!alt.ok) return { ok: false, text: '', error: alt.error, merged: false, used: [], tookMs: Date.now() - t0 };
-      return { ok: true, text: alt.text, merged: false, used: [b.label], tookMs: Date.now() - t0 };
-    }
-    if (onStage) onStage(b.label + ' بيراجع ويحسّن…');
-    const fin = await ask(b.id, state.keys[b.id], state.model(b.id), reviewPrompt(question, draft.text, null), { timeoutSec, onStage });
-    const merged = fin.ok && fin.text.trim().length > 20;
-    return {
-      ok: true,
-      text: merged ? fin.text : draft.text,
-      merged, used: merged ? [a.label, b.label] : [a.label],
-      tookMs: Date.now() - t0
-    };
+    return { ok: r.ok, text: r.text, error: r.error, merged: false, plan: '', used: r.ok ? [p.label] : [], tookMs: Date.now() - t0 };
   }
 
-  const [a, b, c] = ps;
-  if (onStage) onStage(a.label + ' و' + b.label + ' بيجهزوا الرد…');
-  const [da, db] = await Promise.all([
-    ask(a.id, state.keys[a.id], state.model(a.id), aug, { timeoutSec }),
-    ask(b.id, state.keys[b.id], state.model(b.id), aug, { timeoutSec })
-  ]);
-  const d1 = da.ok ? da.text : null;
-  const d2 = db.ok ? db.text : null;
-  if (!d1 && !d2) return { ok: false, text: '', error: da.error || db.error || 'فشلت كل المحاولات', merged: false, used: [], tookMs: Date.now() - t0 };
-  if (onStage) onStage(c.label + ' بيدمج الردود…');
-  const fin = await ask(c.id, state.keys[c.id], state.model(c.id),
-    reviewPrompt(question, d1 || d2, d1 && d2 ? d2 : null), { timeoutSec, onStage });
+  const planner = ps[0];
+  const producer = ps[1];
+  const reviewer = ps.length >= 3 ? ps[2] : ps[0];
   const used = [];
-  if (d1) used.push(a.label);
-  if (d2) used.push(b.label);
+
+  if (onStage) onStage(planner.label + ' بيخطط…');
+  const plan = await ask(planner.id, state.keys[planner.id], state.model(planner.id),
+    planPrompt(question), { timeoutSec, onStage });
+  const planText = plan.ok ? plan.text.trim().slice(0, 1200) : '';
+  if (plan.ok) used.push(planner.label);
+
+  if (onStage) onStage(producer.label + ' بيكتب المخرج…');
+  let draft = await ask(producer.id, state.keys[producer.id], state.model(producer.id),
+    producePrompt(question, planText), { timeoutSec, onStage });
+  if (!draft.ok) {
+    if (onStage) onStage(planner.label + ' بيكتب المخرج…');
+    draft = await ask(planner.id, state.keys[planner.id], state.model(planner.id),
+      augment(question), { timeoutSec, onStage });
+    if (!draft.ok) {
+      return { ok: false, text: '', error: draft.error, merged: false, plan: planText, used, tookMs: Date.now() - t0 };
+    }
+  } else {
+    used.push(producer.label);
+  }
+
+  if (onStage) onStage(reviewer.label + ' بيراجع ويصحّح…');
+  const fin = await ask(reviewer.id, state.keys[reviewer.id], state.model(reviewer.id),
+    reviewPrompt(question, planText, draft.text), { timeoutSec, onStage });
   const merged = fin.ok && fin.text.trim().length > 20;
-  if (merged) used.push(c.label);
+  if (merged && !used.includes(reviewer.label)) used.push(reviewer.label);
   return {
     ok: true,
-    text: merged ? fin.text : (d1 && (!d2 || d1.length >= d2.length) ? d1 : d2),
-    merged, used, tookMs: Date.now() - t0
+    text: merged ? fin.text : draft.text,
+    merged,
+    plan: planText,
+    used,
+    tookMs: Date.now() - t0
   };
 }

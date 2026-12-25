@@ -130,4 +130,118 @@ public final class TableParser {
         out.add(cur.toString().trim());
         return out.size() >= 2 ? out : null;
     }
+
+    /** يبني جدول من أي رد: نقاط، «عنوان: قيمة»، أو سطور عادية. عشان زر Excel يشتغل دايمًا. */
+    public static Table fromText(String text) {
+        Table t = new Table();
+        t.source = "text";
+        List<String> all = new ArrayList<>();
+        List<String> items = new ArrayList<>();
+        if (text != null) {
+            boolean fence = false;
+            for (String raw : text.split("\n", -1)) {
+                String line = raw.trim();
+                if (line.startsWith("```")) {
+                    fence = !fence;
+                    continue;
+                }
+                if (fence || line.isEmpty()) continue;
+                if (line.matches("^\\|?[\\s:|-]+\\|?$")) continue;
+                boolean bullet = isBullet(line);
+                String clean = clean(line);
+                if (clean.isEmpty()) continue;
+                all.add(clean);
+                if (bullet) items.add(clean);
+                if (all.size() >= 200) break;
+            }
+        }
+        if (all.isEmpty()) {
+            t.headers.add("المحتوى");
+            t.rows.add(new ArrayList<>(java.util.Collections.singletonList(
+                    text == null ? "" : text.trim())));
+            return t;
+        }
+        // لو الرد فيه نقاط، الجدول يبقى النقاط بس — من غير المقدمة والخاتمة.
+        List<String> base = items.size() >= 2 ? items : all;
+        int withValue = 0;
+        for (String l : base) if (splitPair(l) != null) withValue++;
+        boolean twoCols = base.size() >= 2 && withValue * 10 >= base.size() * 6;
+        if (twoCols) {
+            t.headers.add("البند");
+            t.headers.add("التفاصيل");
+            for (String l : base) {
+                String[] pair = splitPair(l);
+                List<String> row = new ArrayList<>();
+                if (pair == null) {
+                    row.add(l);
+                    row.add("");
+                } else {
+                    row.add(pair[0]);
+                    row.add(pair[1]);
+                }
+                t.rows.add(row);
+            }
+        } else {
+            t.headers.add("المحتوى");
+            for (String l : base) {
+                List<String> row = new ArrayList<>();
+                row.add(l);
+                t.rows.add(row);
+            }
+        }
+        return t;
+    }
+
+    private static boolean isBullet(String line) {
+        if (line.isEmpty()) return false;
+        char c = line.charAt(0);
+        if ("\u2022\u25CF\u25AA\u2713\u2714\u25A0\u00B7\u2013\u2014-*".indexOf(c) >= 0) return true;
+        if (Character.isDigit(c) || (c >= '\u0660' && c <= '\u0669')) {
+            int i = 0;
+            while (i < line.length() && (Character.isDigit(line.charAt(i))
+                    || (line.charAt(i) >= '\u0660' && line.charAt(i) <= '\u0669'))) i++;
+            if (i > 0 && i < line.length() && (line.charAt(i) == '.' || line.charAt(i) == ')' || line.charAt(i) == '-')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** الجدول الموجود في الرد، ولو مفيش يبني واحد من نص الرد. */
+    public static Table detectOrBuild(String text) {
+        Table t = detect(text);
+        return t != null ? t : fromText(text);
+    }
+
+    private static String clean(String line) {
+        String s = line;
+        s = s.replace("**", "").replace("__", "").replace("`", "");
+        while (s.startsWith("#") || s.startsWith(">")) {
+            s = s.substring(1).trim();
+        }
+        s = s.replaceFirst("^[\\u2022\\u25CF\\u25AA\\u2713\\u2714\\u25A0\\u00B7\\-\\*\\u2013\\u2014]+\\s*", "");
+        s = s.replaceFirst("^\\(?\\d{1,3}[.)\\u0660-\\u0669]{0,3}\\)?\\s+", "");
+        s = s.replaceFirst("^[\\u0660-\\u0669]{1,3}[.)]\\s+", "");
+        return s.trim();
+    }
+
+    /** «عنوان: قيمة» أو «عنوان - قيمة» → مصفوفة من عنصرين، وإلا null. */
+    private static String[] splitPair(String line) {
+        int idx = line.indexOf(':');
+        if (idx < 0) idx = line.indexOf('\uFF1A');
+        if (idx > 0 && idx < line.length() - 1) {
+            String a = line.substring(0, idx).trim();
+            String b = line.substring(idx + 1).trim();
+            if (!a.isEmpty() && !b.isEmpty() && a.length() <= 40) return new String[]{a, b};
+        }
+        for (String sep : new String[]{" - ", " \u2013 ", " = "}) {
+            int i = line.indexOf(sep);
+            if (i > 0 && i < line.length() - sep.length()) {
+                String a = line.substring(0, i).trim();
+                String b = line.substring(i + sep.length()).trim();
+                if (!a.isEmpty() && !b.isEmpty() && a.length() <= 40) return new String[]{a, b};
+            }
+        }
+        return null;
+    }
 }

@@ -2,12 +2,8 @@ package com.mr.musaed;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
-/** دمج أكتر من مزود في نفس الطلب: مسودة من مزود، مراجعة/دمج من مزود تاني (والتالت للدمج). */
+/** وضع الفريق: مزود يخطط، ومزود يكتب المخرج، ومزود يراجع ويصحّح — والنتيجة مخرج نهائي جاهز. */
 public final class Ensemble {
 
     public static class Result {
@@ -15,6 +11,7 @@ public final class Ensemble {
         public String text = "";
         public String error = "";
         public boolean merged;
+        public String plan = "";
         public List<String> used = new ArrayList<>();
         public long tookMs;
     }
@@ -38,31 +35,64 @@ public final class Ensemble {
 
     /** تعليمات تخلي الرد جاهز للتحويل لملف: جدول Markdown كامل أو بلوك كود. */
     public static String augment(String question) {
+        if (AiClient.wantsTable(question)) {
+            return question + "\n\n(تعليمات للنظام: المستخدم طلب جدول/شيت، فلازم الإجابة تكون "
+                    + "جدول Markdown كامل بس — سطر عناوين، سطر فاصل |---|---|، وصفوف بيانات. "
+                    + "ممنوع نقاط أو شرح. متخترعش بيانات مش موجودة.)";
+        }
         return question + "\n\n(تعليمات للنظام: لو الإجابة فيها بيانات جدولية اكتبها كجدول Markdown كامل "
                 + "بصف عنوان وصفوف، ولو فيها كود اكتبه في بلوك ``` مع اسم اللغة. "
                 + "خلي الجدول والكود جاهزين للنسخ، ومن غير أي كلام زيادة عنهم.)";
     }
 
-    private static String reviewPrompt(String question, String draft, String second) {
+    private static String planPrompt(String question) {
         StringBuilder sb = new StringBuilder();
-        sb.append("السؤال الأصلي: ").append(question).append("\n\n");
-        sb.append("مسودة أولى:\n").append(draft).append("\n\n");
-        if (second != null) sb.append("مسودة تانية:\n").append(second).append("\n\n");
-        sb.append("مطلوب منك: ادمج أفضل ما في المسودات، صحّح أي معلومة غلط أو ناقصة، ");
-        sb.append("ونظّم الإجابة النهائية بالعربي. لو فيه بيانات جدولية اكتبها كجدول Markdown كامل، ");
-        sb.append("ولو فيه كود حطه في بلوك ``` مع اسم اللغة. رجّع الإجابة النهائية بس ");
-        sb.append("من غير أي تعليق على المراجعة أو على المسودات.");
+        sb.append("أنت المخطِّط في فريق من ثلاث خطوات (تخطيط ← تنفيذ ← مراجعة).\n");
+        sb.append("طلب المستخدم: ").append(question).append("\n\n");
+        sb.append("اكتب خطة تنفيذ قصيرة جدًا (٥ سطر كحد أقصى) بالعربي:\n");
+        sb.append("- لو الطلب جدول/شيت: اكتب أعمدة الجدول بالظبط (أسماء الأعمدة وترتيبها) وأي صفوف لازم تكون موجودة.\n");
+        sb.append("- لو الطلب كود أو تطبيق: اكتب الملفات والدوال المطلوبة ونقطة البداية.\n");
+        sb.append("- لو الطلب نص أو شرح: اكتب الأقسام الرئيسية بالترتيب.\n");
+        sb.append("ممنوع تكتب الإجابة نفسها. الخطة بس.");
+        return sb.toString();
+    }
+
+    private static String producePrompt(String question, String plan) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("طلب المستخدم: ").append(question).append("\n\n");
+        if (plan != null && !plan.trim().isEmpty()) {
+            sb.append("خطة الفريق:\n").append(plan.trim()).append("\n\n");
+        }
+        sb.append("نفّذ الطلب كامل وحوّله لمخرج نهائي جاهز للاستخدام:\n");
+        sb.append("- جدول/شيت: جدول Markdown كامل بس (عناوين + صفوف)، من غير نقاط أو شرح.\n");
+        sb.append("- كود: كود كامل في بلوك ``` مع اسم اللغة، جاهز للنسخ والتشغيل.\n");
+        sb.append("- نص: الإجابة النهائية كاملة، من غير تعليق على الخطة.\n");
+        sb.append("لو فيه بيانات مش معروفة سيب الخانة فاضية، ومتخترعش أرقام أو أسماء.");
+        return sb.toString();
+    }
+
+    private static String reviewPrompt(String question, String plan, String draft) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("طلب المستخدم: ").append(question).append("\n\n");
+        if (plan != null && !plan.trim().isEmpty()) {
+            sb.append("خطة الفريق:\n").append(plan.trim()).append("\n\n");
+        }
+        sb.append("المخرج اللي اتكتب:\n").append(draft).append("\n\n");
+        sb.append("مهمتك: راجع المخرج وصلّحه.\n");
+        sb.append("- صحّح أي خطأ أو معلومة ناقصة، وكمّل أي جزء ناقص من الخطة.\n");
+        sb.append("- حافظ على شكل المخرج: جدول Markdown كامل يفضل جدول، والكود يفضل كود كامل.\n");
+        sb.append("- رجّع المخرج النهائي بس، من غير أي كلام عن المراجعة.");
         return sb.toString();
     }
 
     public static Result run(Prefs prefs, final String question, final AiClient.Progress cb) {
         long t0 = System.currentTimeMillis();
-        Result out = new Result();
+        final Result out = new Result();
         final List<Providers.P> ps = ready(prefs);
+
+        // مزود واحد: الطريق العادي زي ما هو
         if (ps.size() < 2) {
-            AiClient.Reply r = AiClient.ask(prefs, question, text -> {
-                if (cb != null) cb.status(text);
-            });
+            AiClient.Reply r = AiClient.ask(prefs, question, cb);
             out.ok = r.ok;
             out.text = r.text;
             out.error = r.error;
@@ -70,93 +100,50 @@ public final class Ensemble {
             if (r.ok) out.used.add(Providers.get(prefs.defaultProvider()).label);
             return out;
         }
-        int timeout = Math.min(prefs.aiTimeoutSec(), 90);
-        String aug = augment(question);
 
-        if (ps.size() == 2) {
-            Providers.P a = ps.get(0);
-            Providers.P b = ps.get(1);
-            if (cb != null) cb.status(a.label + " بيجهز الرد…");
-            AiClient.Reply draft = AiClient.ask(a.id, prefs.apiKey(a.id), prefs.model(a.id), aug, timeout);
+        int timeout = Math.min(prefs.aiTimeoutSec(), 60);
+        Providers.P planner = ps.get(0);
+        Providers.P producer = ps.get(1);
+        Providers.P reviewer = ps.size() >= 3 ? ps.get(2) : ps.get(0);
+
+        // ١) تخطيط
+        if (cb != null) cb.status(planner.label + " بيخطط…");
+        AiClient.Reply plan = AiClient.ask(planner.id, prefs.apiKey(planner.id), prefs.model(planner.id),
+                planPrompt(question), timeout);
+        String planText = plan.ok ? plan.text.trim() : "";
+        if (planText.length() > 1200) planText = planText.substring(0, 1200);
+        out.plan = planText;
+        if (plan.ok) out.used.add(planner.label);
+
+        // ٢) تنفيذ
+        if (cb != null) cb.status(producer.label + " بيكتب المخرج…");
+        AiClient.Reply draft = AiClient.ask(producer.id, prefs.apiKey(producer.id), prefs.model(producer.id),
+                producePrompt(question, planText), timeout);
+        if (!draft.ok) {
+            // لو المنتج وقع، المخطط يكتب المخرج بنفسه
+            if (cb != null) cb.status(planner.label + " بيكتب المخرج…");
+            draft = AiClient.ask(planner.id, prefs.apiKey(planner.id), prefs.model(planner.id),
+                    augment(question), timeout);
             if (!draft.ok) {
-                if (cb != null) cb.status(b.label + " بيجهز الرد…");
-                AiClient.Reply alt = AiClient.ask(b.id, prefs.apiKey(b.id), prefs.model(b.id), aug, timeout);
-                if (!alt.ok) {
-                    out.error = alt.error;
-                    out.tookMs = System.currentTimeMillis() - t0;
-                    return out;
-                }
-                out.ok = true;
-                out.text = alt.text;
-                out.used.add(b.label);
+                out.error = draft.error;
                 out.tookMs = System.currentTimeMillis() - t0;
                 return out;
             }
-            if (cb != null) cb.status(b.label + " بيراجع ويحسّن…");
-            AiClient.Reply fin = AiClient.ask(b.id, prefs.apiKey(b.id), prefs.model(b.id),
-                    reviewPrompt(question, draft.text, null), timeout);
-            out.ok = true;
-            out.used.add(a.label);
-            if (fin.ok && fin.text.trim().length() > 20) {
-                out.text = fin.text;
-                out.used.add(b.label);
-                out.merged = true;
-            } else {
-                out.text = draft.text;
-            }
-            out.tookMs = System.currentTimeMillis() - t0;
-            return out;
+        } else {
+            out.used.add(producer.label);
         }
 
-        // 3 مزودين: مسودتين بالتوازي ثم دمج
-        final Providers.P a = ps.get(0);
-        final Providers.P b = ps.get(1);
-        final Providers.P c = ps.get(2);
-        if (cb != null) cb.status(a.label + " و" + b.label + " بيجهزوا الرد…");
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        Future<AiClient.Reply> fa = pool.submit(new Callable<AiClient.Reply>() {
-            @Override
-            public AiClient.Reply call() {
-                return AiClient.ask(a.id, prefs.apiKey(a.id), prefs.model(a.id), aug, timeout);
-            }
-        });
-        Future<AiClient.Reply> fb = pool.submit(new Callable<AiClient.Reply>() {
-            @Override
-            public AiClient.Reply call() {
-                return AiClient.ask(b.id, prefs.apiKey(b.id), prefs.model(b.id), aug, timeout);
-            }
-        });
-        AiClient.Reply da = null;
-        AiClient.Reply db = null;
-        try {
-            da = fa.get();
-        } catch (Exception ignored) {
-        }
-        try {
-            db = fb.get();
-        } catch (Exception ignored) {
-        }
-        pool.shutdownNow();
-        String d1 = da != null && da.ok ? da.text : null;
-        String d2 = db != null && db.ok ? db.text : null;
-        if (d1 == null && d2 == null) {
-            out.error = da != null && da.error != null && !da.error.isEmpty()
-                    ? da.error : (db != null ? db.error : "فشلت كل المحاولات");
-            out.tookMs = System.currentTimeMillis() - t0;
-            return out;
-        }
-        if (cb != null) cb.status(c.label + " بيدمج الردود…");
-        AiClient.Reply fin = AiClient.ask(c.id, prefs.apiKey(c.id), prefs.model(c.id),
-                reviewPrompt(question, d1 == null ? d2 : d1, d1 == null || d2 == null ? null : d2), timeout);
+        // ٣) مراجعة وتصحيح
+        if (cb != null) cb.status(reviewer.label + " بيراجع ويصحّح…");
+        AiClient.Reply fin = AiClient.ask(reviewer.id, prefs.apiKey(reviewer.id), prefs.model(reviewer.id),
+                reviewPrompt(question, planText, draft.text), timeout);
         out.ok = true;
-        if (d1 != null) out.used.add(a.label);
-        if (d2 != null) out.used.add(b.label);
         if (fin.ok && fin.text.trim().length() > 20) {
             out.text = fin.text;
-            out.used.add(c.label);
+            if (!out.used.contains(reviewer.label)) out.used.add(reviewer.label);
             out.merged = true;
         } else {
-            out.text = d1 != null && (d2 == null || d1.length() >= d2.length()) ? d1 : d2;
+            out.text = draft.text;
         }
         out.tookMs = System.currentTimeMillis() - t0;
         return out;
