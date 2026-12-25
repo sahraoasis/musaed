@@ -115,4 +115,12 @@ public class Prefs {
         }
         sp.edit().putBoolean("mig_102", true).apply();
     }
+
+    public boolean ensembleOn() {
+        return sp.getBoolean("ensemble", true);
+    }
+
+    public void setEnsembleOn(boolean on) {
+        sp.edit().putBoolean("ensemble", on).apply();
+    }
 }

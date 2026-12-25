@@ -2,6 +2,7 @@ package com.mr.musaed;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
@@ -17,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,6 +40,9 @@ public class MainActivity extends Activity {
     private LinearLayout historyBox;
     private LinearLayout chipsBox;
     private LinearLayout updateBar;
+    private TextView tvMerged;
+    private TextView btnMode;
+    private Runnable pendingSave = null;
     private ScrollView scroller;
 
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -75,6 +80,8 @@ public class MainActivity extends Activity {
         historyBox = findViewById(R.id.historyBox);
         chipsBox = findViewById(R.id.chipsBox);
         updateBar = findViewById(R.id.updateBar);
+        tvMerged = findViewById(R.id.tvMerged);
+        btnMode = findViewById(R.id.btnMode);
         scroller = findViewById(R.id.scroller);
 
         speech = new Speech(this, new Speech.Callback() {
@@ -133,6 +140,18 @@ public class MainActivity extends Activity {
             updateAltProviderButton(false);
             if (lastQuestion != null) submit(lastQuestion);
         });
+        btnMode.setOnClickListener(v -> {
+            if (!Ensemble.available(prefs)) {
+                Ui.toast(this, "الدمج محتاج مفتاحين على الأقل — ضيف مفتاح تاني من الإعدادات");
+                return;
+            }
+            prefs.setEnsembleOn(!prefs.ensembleOn());
+            updateModeChip();
+            Ui.toast(this, prefs.ensembleOn() ? "وضع الدمج شغال" : "وضع سريع (مزود واحد)");
+        });
+        findViewById(R.id.btnSaveFile).setOnClickListener(v -> saveReplyAsFile());
+        findViewById(R.id.btnSaveCode).setOnClickListener(v -> saveReplyCode());
+        findViewById(R.id.btnProject).setOnClickListener(v -> exportProject(tvReply.getText().toString()));
         findViewById(R.id.btnClear).setOnClickListener(v -> {
             History.clear(this);
             renderHistory();
@@ -236,6 +255,13 @@ public class MainActivity extends Activity {
         boolean has = prefs.hasKey(p.id);
         tvProvider.setText(has ? ("المزود: " + p.label) : ("المزود: " + p.label + " — مفيش مفتاح"));
         tvProvider.setTextColor(has ? Ui.color("#12B886") : Ui.color("#E5484D"));
+        updateModeChip();
+    }
+
+    private void updateModeChip() {
+        boolean on = prefs.ensembleOn() && Ensemble.available(prefs);
+        btnMode.setText(on ? "مدموج" : "سريع");
+        btnMode.setTextColor(on ? Ui.color("#12B886") : Ui.color("#667085"));
     }
 
     private void buildChips() {
@@ -380,19 +406,36 @@ public class MainActivity extends Activity {
                 finish(q, "مفيش نت على الجهاز — شغّل الواي فاي أو البيانات وجرب تاني.");
                 return;
             }
-            setStatus("بيفكر…");
+            final boolean useEnsemble = prefs.ensembleOn() && Ensemble.available(prefs);
+            setStatus(useEnsemble ? "بدمج المزودين…" : "بيفكر…");
             aiStart = System.currentTimeMillis();
             ui.removeCallbacks(aiTicker);
             ui.postDelayed(aiTicker, 5000);
             pool.execute(() -> {
-                AiClient.Reply r = AiClient.ask(prefs, q, progressText ->
-                        ui.post(() -> {
-                            if (aiStart != 0) setStatus(progressText);
-                        }));
-                ui.post(() -> {
-                    finish(q, r.ok ? r.text : r.error);
-                    if (!r.ok) updateAltProviderButton(true);
+                AiClient.Progress cb = progressText -> ui.post(() -> {
+                    if (aiStart != 0) setStatus(progressText);
                 });
+                if (useEnsemble) {
+                    final Ensemble.Result er = Ensemble.run(prefs, q, cb);
+                    ui.post(() -> {
+                        if (er.ok) {
+                            String note = er.merged ? ("مدموج من: " + joinLabels(er.used)) : null;
+                            finish(q, er.text, note);
+                        } else {
+                            finish(q, er.error);
+                            updateAltProviderButton(true);
+                        }
+                    });
+                } else {
+                    final AiClient.Reply r = AiClient.ask(prefs, q, cb);
+                    ui.post(() -> {
+                        if (r.ok) finish(q, r.text);
+                        else {
+                            finish(q, r.error);
+                            updateAltProviderButton(true);
+                        }
+                    });
+                }
             });
             return;
         }
@@ -400,18 +443,179 @@ public class MainActivity extends Activity {
     }
 
     private void finish(String q, String reply) {
+        finish(q, reply, null);
+    }
+
+    private void finish(String q, String reply, String mergedNote) {
         aiStart = 0;
         ui.removeCallbacks(aiTicker);
         showReply(reply);
+        if (mergedNote == null) {
+            tvMerged.setVisibility(View.GONE);
+        } else {
+            tvMerged.setText(mergedNote);
+            tvMerged.setVisibility(View.VISIBLE);
+        }
         setStatus("اضغط واتكلم");
         History.add(this, q, reply);
         renderHistory();
         if (prefs.ttsOn()) tts.speak(reply);
     }
 
+    private static String joinLabels(List<String> labels) {
+        StringBuilder sb = new StringBuilder();
+        for (String l : labels) {
+            if (sb.length() > 0) sb.append(" + ");
+            sb.append(l);
+        }
+        return sb.toString();
+    }
+
+    // ---------- حفظ الردود كملفات ----------
+
+    private static class Out {
+        String name;
+        String mime;
+        byte[] data;
+    }
+
+    private void saveReplyAsFile() {
+        final String text = tvReply.getText().toString();
+        if (text.trim().isEmpty()) {
+            Ui.toast(this, "مفيش رد أحفظه");
+            return;
+        }
+        final TableParser.Table table = TableParser.detect(text);
+        final List<String> labels = new ArrayList<>();
+        if (table != null) {
+            labels.add("Excel (xlsx)");
+            labels.add("CSV");
+            labels.add("Word (docx)");
+        }
+        labels.add("PDF");
+        labels.add("TXT");
+        new AlertDialog.Builder(this)
+                .setTitle(table != null ? "احفظ الجدول كملف" : "احفظ الرد كملف")
+                .setItems(labels.toArray(new String[0]), (d, which) -> {
+                    String choice = labels.get(which);
+                    doSave(choice, text, table);
+                })
+                .show();
+    }
+
+    private void doSave(final String choice, final String text, final TableParser.Table table) {
+        if (Exports.needsLegacyPermission()
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingSave = () -> doSave(choice, text, table);
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 103);
+            return;
+        }
+        try {
+            Out o = buildExport(choice, text, table);
+            Exports.Saved saved = Exports.saveBytes(this, o.name, o.mime, o.data);
+            Ui.toast(this, "اتحفظ في التنزيلات: " + saved.name);
+            offerShare(o.name, o.data, o.mime);
+        } catch (Exception e) {
+            Ui.toast(this, "مش قادر أحفظ: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private Out buildExport(String choice, String text, TableParser.Table table) throws Exception {
+        Out o = new Out();
+        if (choice.startsWith("Excel")) {
+            o.name = Exports.safeName("musaed-table", "xlsx");
+            o.mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            o.data = XlsxWriter.build(table);
+        } else if (choice.equals("CSV")) {
+            o.name = Exports.safeName("musaed-table", "csv");
+            o.mime = "text/csv";
+            o.data = Exports.csvBytes(table);
+        } else if (choice.startsWith("Word")) {
+            o.name = Exports.safeName("musaed-doc", "docx");
+            o.mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            o.data = DocxWriter.build("مساعدي", text, table);
+        } else if (choice.equals("PDF")) {
+            o.name = Exports.safeName("musaed-doc", "pdf");
+            o.mime = "application/pdf";
+            o.data = Exports.pdfBytes("مساعدي", text);
+        } else {
+            o.name = Exports.safeName("musaed-doc", "txt");
+            o.mime = "text/plain";
+            o.data = text.getBytes("UTF-8");
+        }
+        return o;
+    }
+
+    private void saveReplyCode() {
+        final String text = tvReply.getText().toString();
+        CodeBlocks.Block b = CodeBlocks.best(text);
+        if (b == null) {
+            Ui.toast(this, "مفيش كود في الرد");
+            return;
+        }
+        if (Exports.needsLegacyPermission()
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingSave = this::saveReplyCode;
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 103);
+            return;
+        }
+        try {
+            String name = Exports.safeName("musaed-code", b.ext);
+            byte[] data = b.code.getBytes("UTF-8");
+            Exports.Saved saved = Exports.saveBytes(this, name, Exports.mimeFor(name), data);
+            Ui.toast(this, "اتحفظ الكود: " + saved.name);
+            offerShare(name, data, Exports.mimeFor(name));
+        } catch (Exception e) {
+            Ui.toast(this, "مش قادر أحفظ الكود");
+        }
+    }
+
+    private void exportProject(final String replyText) {
+        if (CodeBlocks.extract(replyText).isEmpty()) {
+            Ui.toast(this, "مفيش كود في الرد ده — اسألني أكتب مشروع الأول");
+            return;
+        }
+        if (Exports.needsLegacyPermission()
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingSave = () -> exportProject(replyText);
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 103);
+            return;
+        }
+        try {
+            CodeProject.Result r = CodeProject.build(replyText);
+            String name = Exports.safeName("musaed-project", "zip");
+            Exports.Saved saved = Exports.saveBytes(this, name, "application/zip", r.zip);
+            Ui.toast(this, "اتحفظ المشروع (" + r.files.size() + " ملف) في التنزيلات");
+            offerShare(name, r.zip, "application/zip");
+        } catch (Exception e) {
+            Ui.toast(this, "مش قادر أصدّر المشروع");
+        }
+    }
+
+    private void offerShare(final String name, final byte[] data, final String mime) {
+        new AlertDialog.Builder(this)
+                .setMessage("اتحفظ في التنزيلات: " + name)
+                .setPositiveButton("مشاركة", (d, w) -> {
+                    try {
+                        android.net.Uri u = Exports.stageForShare(this, name, data);
+                        Exports.share(this, u, mime, "ملف من مساعدي");
+                    } catch (Exception e) {
+                        Ui.toast(this, "مش قادر أشارك الملف");
+                    }
+                })
+                .setNegativeButton("تمام", null)
+                .show();
+    }
+
     private void showReply(String text) {
         cardReply.setVisibility(View.VISIBLE);
         tvReply.setText(text);
+        boolean hasCode = !CodeBlocks.extract(text).isEmpty();
+        findViewById(R.id.btnSaveCode).setVisibility(hasCode ? View.VISIBLE : View.GONE);
+        findViewById(R.id.btnProject).setVisibility(hasCode ? View.VISIBLE : View.GONE);
         if (scroller != null) {
             scroller.post(() -> scroller.smoothScrollTo(0, cardReply.getTop()));
         }
@@ -476,6 +680,11 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_AUDIO) {
             if (granted) onMic();
             else setStatus("من غير إذن المايك مش هقدر أسمعك.");
+        } else if (requestCode == 103) {
+            Runnable r = pendingSave;
+            pendingSave = null;
+            if (granted && r != null) r.run();
+            else if (!granted) setStatus("من غير إذن التخزين مش هقدر أحفظ في التنزيلات.");
         } else if (requestCode == REQ_CMD_PERM) {
             String cmd = pendingCommand;
             pendingCommand = null;

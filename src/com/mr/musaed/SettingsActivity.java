@@ -55,6 +55,8 @@ public class SettingsActivity extends Activity {
         setContentView(root);
 
         buildProviders();
+        buildEnsemble();
+        buildTools();
         buildNetwork();
         buildWeather();
         buildVoice();
@@ -292,6 +294,129 @@ public class SettingsActivity extends Activity {
         if (s == null) return "";
         s = s.replace('\n', ' ').trim();
         return s.length() <= n ? s : s.substring(0, n) + "…";
+    }
+
+    private Runnable pendingSave = null;
+
+    private void buildEnsemble() {
+        section("دمج المزودين",
+                "لما يكون فيه مفتاحين أو أكتر: مزود يجهز الرد، ومزود تاني يراجع ويصحّح ويدمج، "
+                        + "والنتيجة النهائية تطلعلك في رد واحد. مع ٣ مفاتيح: اتنين يجهزوا بالتوازي والتالت يدمج.");
+        LinearLayout c = card();
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label = tv("استخدم كل المفاتيح في نفس الطلب", 14f, Ui.color("#101828"), false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        label.setLayoutParams(lp);
+        row.addView(label);
+        Switch sw = new Switch(this);
+        sw.setChecked(prefs.ensembleOn());
+        sw.setOnCheckedChangeListener((v, checked) -> {
+            prefs.setEnsembleOn(checked);
+            Ui.toast(this, checked ? "الدمج شغال" : "وضع سريع");
+        });
+        row.addView(sw);
+        c.addView(row);
+
+        java.util.List<Providers.P> ready = Ensemble.ready(prefs);
+        StringBuilder names = new StringBuilder();
+        for (Providers.P p : ready) {
+            if (names.length() > 0) names.append(" + ");
+            names.append(p.label);
+        }
+        TextView state = tv(ready.size() >= 2
+                        ? ("المشاركون دلوقتي: " + names)
+                        : ("محتاج مفتاحين على الأقل — عندك " + ready.size() + " بس"),
+                12f, ready.size() >= 2 ? Ui.color("#12B886") : Ui.color("#E5484D"), false);
+        state.setPadding(0, Ui.dp(this, 8), 0, 0);
+        c.addView(state);
+        content.addView(c);
+    }
+
+    private void buildTools() {
+        section("أدوات", "كلها على الجهاز ومن غير إنترنت.");
+        LinearLayout c = card();
+
+        TextView images = tv("أدوات الصور ›", 14f, Ui.color("#101828"), false);
+        images.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        images.setOnClickListener(v -> startActivity(new Intent(this, ImageToolsActivity.class)));
+        c.addView(images);
+
+        TextView hint = tv("قص، تدوير ٩٠°، تغيير المقاس، سطوع/تباين، كتابة نص، حفظ ومشاركة.", 11.5f,
+                Ui.color("#667085"), false);
+        c.addView(hint);
+
+        TextView project = tv("صدّر مشروع (zip) من آخر رد فيه كود ›", 14f, Ui.color("#101828"), false);
+        project.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 6));
+        project.setOnClickListener(v -> exportLastProject());
+        c.addView(project);
+
+        TextView hint2 = tv("بياخد آخر رد فيه كود من السجل ويحطه في zip جوه التنزيلات جاهز للبناء.", 11.5f,
+                Ui.color("#667085"), false);
+        c.addView(hint2);
+        content.addView(c);
+    }
+
+    private void exportLastProject() {
+        java.util.List<History.Item> items = History.load(this);
+        String found = null;
+        for (History.Item it : items) {
+            if (!CodeBlocks.extract(it.a).isEmpty()) {
+                found = it.a;
+                break;
+            }
+        }
+        if (found == null) {
+            Ui.toast(this, "مفيش رد فيه كود في السجل — اسأل التطبيق يكتب كود الأول");
+            return;
+        }
+        final String text = found;
+        if (Exports.needsLegacyPermission()
+                && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingSave = () -> doExport(text);
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 103);
+            return;
+        }
+        doExport(text);
+    }
+
+    private void doExport(String replyText) {
+        try {
+            CodeProject.Result r = CodeProject.build(replyText);
+            String name = Exports.safeName("musaed-project", "zip");
+            Exports.Saved saved = Exports.saveBytes(this, name, "application/zip", r.zip);
+            final byte[] data = r.zip;
+            new AlertDialog.Builder(this)
+                    .setMessage("اتحفظ المشروع (" + r.files.size() + " ملف) في التنزيلات:\n" + saved.name)
+                    .setPositiveButton("مشاركة", (d, w) -> {
+                        try {
+                            android.net.Uri u = Exports.stageForShare(this, name, data);
+                            Exports.share(this, u, "application/zip", "مشروع من مساعدي");
+                        } catch (Exception e) {
+                            Ui.toast(this, "مش قادر أشارك الملف");
+                        }
+                    })
+                    .setNegativeButton("تمام", null)
+                    .show();
+        } catch (Exception e) {
+            Ui.toast(this, "مش قادر أصدّر المشروع");
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code == 103) {
+            Runnable r = pendingSave;
+            pendingSave = null;
+            if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && r != null) {
+                r.run();
+            }
+        }
     }
 
     private void buildNetwork() {
