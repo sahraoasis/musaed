@@ -127,8 +127,26 @@ export function paramIndex(t, name) {
   return (t.params || []).findIndex(p => p.name === String(name).trim());
 }
 
+const MONEY_WORDS = ['سعر', 'تكلفة', 'التكلفة', 'مبلغ', 'المبلغ', 'راتب', 'الراتب',
+  'قيمة', 'القيمة', 'جنيه', 'ريال', 'درهم', 'دينار', 'دولار', 'يورو', 'إجمالي', 'اجمالي',
+  'cost', 'price', 'amount', 'total', 'salary', 'egp', 'usd', 'sar', 'aed'];
+
+export const isMoneyHeader = h => MONEY_WORDS.some(w => String(h || '').trim().toLowerCase().includes(w));
+
+/** يشيل علامات الماركداون من أي خانة. */
+export function clean(v) {
+  let s = String(v == null ? '' : v);
+  s = s.replace(/\*\*/g, '').replace(/__/g, '').replace(/`/g, '');
+  s = s.replace(/^\s*#{1,6}\s*/gm, '').replace(/^\s*>+\s*/, '');
+  s = s.replace(/^\s*[\u2022\u25CF\u25AA\u2713\u2714\u25A0\u00B7\u2013\u2014\-\*]+\s+/, '');
+  s = s.replace(/^\s*\(?\d{1,3}[.)]\s+/, '');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
 export function applySpec(t, spec) {
   if (!t) return t;
+  t.headers = (t.headers || []).map(clean);
+  t.rows = (t.rows || []).map(r => r.map(v => String(v == null ? '' : v).trim().startsWith('=') ? v : clean(v)));
   t.formulas = [];
   t.params = [];
   t.totalsRow = -1;

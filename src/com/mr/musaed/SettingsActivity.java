@@ -203,8 +203,24 @@ public class SettingsActivity extends Activity {
             keyState.setPadding(0, Ui.dp(this, 4), 0, 0);
             c.addView(keyState);
 
-            final EditText keyField = field("الصق مفتاح " + prov.label + " هنا", "", true);
+            final EditText keyField = field(prov.id.equals("cloudflare")
+                    ? "account_id:token" : "الصق مفتاح " + prov.label + " هنا", "", true);
             c.addView(keyField);
+
+            if (prov.id.equals("cloudflare")) {
+                TextView h = tv("الصيغة: account_id:token — الأكاونت آي دي من صفحة Workers AI، "
+                        + "والتوكن من My Profile ← API Tokens بصلاحية Workers AI Read. المجاني ١٠ آلاف neuron يوميًا.",
+                        11f, Ui.color("#667085"), false);
+                c.addView(h);
+            } else if (prov.id.equals("github")) {
+                TextView h = tv("توكن GitHub بصلاحية Models: read (fine-grained token). "
+                        + "مجاني بحدود ١٠–١٥ طلب/دقيقة و٥٠–١٥٠/يوم.", 11f, Ui.color("#667085"), false);
+                c.addView(h);
+            } else if (prov.id.equals("anthropic")) {
+                TextView h = tv("كلود مدفوع مسبقًا — أقل شحن ٥ دولار من platform.claude.com. "
+                        + "من غير رصيد هيقولك إن الرصيد خلص.", 11f, Ui.color("#667085"), false);
+                c.addView(h);
+            }
 
             final EditText modelField = field("الموديل (اختياري)", prefs.model(prov.id), false);
             c.addView(modelField);

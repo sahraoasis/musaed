@@ -52,6 +52,8 @@ public final class AiClient {
         return wantsTable(q) ? SYSTEM + "\n\n" + TABLE_RULE : SYSTEM;
     }
 
+    public static final String ANTHROPIC_VERSION = "2023-06-01";
+
     public static final int CONNECT_MS = 20000;
     /** لو الموديل مش موجود عند جيميني، بنجرب الـalias العام مرة واحدة. */
     private static final String GEMINI_FALLBACK_MODEL = "gemini-flash-latest";
@@ -172,8 +174,36 @@ public final class AiClient {
         return r.httpCode == 400 && r.error != null && r.error.contains("موديل");
     }
 
+    /** مفتاح كلاودفلير شكله «account_id:token» — بنفصله. */
+    static String[] splitCloudflare(String key) {
+        if (key == null) return null;
+        String k = key.trim();
+        String[] parts = k.split("[:|\\s]+");
+        if (parts.length < 2) return null;
+        String account = parts[0].trim();
+        StringBuilder tok = new StringBuilder();
+        for (int i = 1; i < parts.length; i++) {
+            if (tok.length() > 0) tok.append(':');
+            tok.append(parts[i].trim());
+        }
+        if (account.length() < 10 || tok.length() < 10) return null;
+        return new String[]{account, tok.toString()};
+    }
+
     private static Reply attempt(String providerId, String key, String model, String question, int readSec) {
         Providers.P p = Providers.get(providerId);
+        String cfAccount = null;
+        if ("cloudflare".equals(providerId)) {
+            String[] cf = splitCloudflare(key);
+            if (cf == null) {
+                Reply bad = new Reply();
+                bad.error = "مفتاح Cloudflare لازم يكون بالشكل ده: account_id:token — "
+                        + "الأكاونت آي دي من صفحة Workers AI، والتوكن من My Profile ← API Tokens بصلاحية Workers AI Read.";
+                return bad;
+            }
+            cfAccount = cf[0];
+            key = cf[1];
+        }
         int readMs = Math.max(30, Math.min(300, readSec)) * 1000;
         int totalMs = readMs + 30000;
         try {
@@ -195,8 +225,23 @@ public final class AiClient {
                         .put("temperature", 0.6)
                         .put("maxOutputTokens", 900));
                 res = Http.post(url, body.toString(), null, CONNECT_MS, readMs, totalMs);
+            } else if (p.anthropic) {
+                JSONObject body = new JSONObject();
+                body.put("model", model);
+                body.put("max_tokens", 2000);
+                body.put("system", systemFor(question));
+                JSONArray msgs = new JSONArray();
+                msgs.put(new JSONObject().put("role", "user").put("content", question));
+                body.put("messages", msgs);
+                Map<String, String> h = new HashMap<>();
+                h.put("x-api-key", key);
+                h.put("anthropic-version", ANTHROPIC_VERSION);
+                h.put("anthropic-dangerous-direct-browser-access", "true");
+                res = Http.post(p.url + "/messages", body.toString(), h, CONNECT_MS, readMs, totalMs);
             } else {
-                String url = p.url + "/chat/completions";
+                String base = p.url;
+                if (cfAccount != null) base = p.url + cfAccount + "/ai/v1";
+                String url = base + "/chat/completions";
                 JSONObject body = new JSONObject();
                 body.put("model", model);
                 JSONArray msgs = new JSONArray();
@@ -207,6 +252,10 @@ public final class AiClient {
                 body.put("max_tokens", 900);
                 Map<String, String> h = new HashMap<>();
                 h.put("Authorization", "Bearer " + key);
+                if ("github".equals(providerId)) {
+                    h.put("Accept", "application/vnd.github+json");
+                    h.put("X-GitHub-Api-Version", "2022-11-28");
+                }
                 if ("openrouter".equals(providerId)) {
                     h.put("HTTP-Referer", "https://musaed.local");
                     h.put("X-Title", "Musaed");
@@ -271,6 +320,14 @@ public final class AiClient {
                         blockReason = "المزود رفض يرد على السؤال ده — جرّب تصيغه بطريقة تانية.";
                     }
                 }
+            } else if (p.anthropic) {
+                text = parseAnthropic(j);
+                if (text == null) {
+                    String stop = j.optString("stop_reason", "");
+                    if ("refusal".equals(stop)) {
+                        blockReason = "المزود رفض يرد على السؤال ده — جرّب تصيغه بطريقة تانية.";
+                    }
+                }
             } else {
                 JSONArray choices = j.optJSONArray("choices");
                 if (choices != null && choices.length() > 0) {
@@ -324,6 +381,27 @@ public final class AiClient {
         return out;
     }
 
+    /** نص رد Claude من شكل content[].text. */
+    static String parseAnthropic(JSONObject j) {
+        try {
+            JSONArray content = j.optJSONArray("content");
+            if (content == null) return null;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < content.length(); i++) {
+                JSONObject part = content.optJSONObject(i);
+                if (part == null) continue;
+                if (!"text".equals(part.optString("type", "text"))) continue;
+                String t = part.optString("text", "");
+                if (t.isEmpty()) continue;
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(t);
+            }
+            return sb.length() == 0 ? null : sb.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static String extractError(JSONObject j) {
         try {
             JSONObject err = j.optJSONObject("error");
@@ -344,7 +422,7 @@ public final class AiClient {
         return null;
     }
 
-    private static String mapError(int code, String msg, Providers.P p) {
+    static String mapError(int code, String msg, Providers.P p) {
         switch (code) {
             case 400:
                 String low = msg == null ? "" : msg.toLowerCase(Locale.ROOT);
@@ -354,19 +432,42 @@ public final class AiClient {
                 if (low.contains("model")) {
                     return "الموديل مش متاح للمفتاح ده — غيّر اسم الموديل من الإعدادات.";
                 }
+                if (low.contains("credit balance") || low.contains("billing")
+                        || low.contains("quota") || low.contains("payment")) {
+                    return "مفتاح " + p.label + " شغال، بس مفيش رصيد كفاية. "
+                            + "كلود مدفوع مسبقًا — اشحن من platform.claude.com/settings/billing "
+                            + "(أقل شحن ٥ دولار)، أو استخدم مزود مجاني زي Gemini أو Groq.";
+                }
                 return "الطلب مرفوض: " + trim(msg, 160);
             case 401:
                 return "المفتاح غلط أو مش مفعّل — راجع المفتاح في الإعدادات.";
             case 402:
-                return "الرصيد خلص عند " + p.label + ".";
+                return "الرصيد خلص عند " + p.label + " — اشحن المحفظة أو غيّر المزود.";
             case 403:
+                if ("github".equals(p.id)) {
+                    return "توكن GitHub مش عليه صلاحية Models. اعمل توكن جديد (fine-grained) وفعّل عليه "
+                            + "Models: read — وبعدين الصقه في الإعدادات.";
+                }
+                if ("cloudflare".equals(p.id)) {
+                    return "توكن Cloudflare مش عليه صلاحية Workers AI. اعمل توكن بصلاحية "
+                            + "Workers AI Read (Account ← Workers AI ← Read).";
+                }
                 return "المفتاح مش مسموح له بالموديل ده.";
             case 404:
                 return "الموديل مش موجود — غيّر اسم الموديل من الإعدادات.";
             case 413:
                 return "السؤال طويل أوي.";
             case 429:
-                return "وصلت لحد الاستخدام المجاني — استنى دقيقة وجرب تاني.";
+                if ("github".equals(p.id)) {
+                    return "خلص حد GitHub Models المجاني (١٠–١٥ طلب في الدقيقة و٥٠–١٥٠ في اليوم حسب باقتك). "
+                            + "استنى شوية، أو خلي الفريق يستخدم مزود تاني.";
+                }
+                if ("cloudflare".equals(p.id)) {
+                    return "خلص حد Cloudflare المجاني (١٠ آلاف neuron في اليوم). "
+                            + "بيتجدد كل يوم الساعة ٠٠:٠٠ UTC — أو استخدم مزود تاني دلوقتي.";
+                }
+                return "وصلت لحد الاستخدام في " + p.label + " — استنى دقيقة وجرب تاني، "
+                        + "أو خلي الفريق يستخدم مزود تاني.";
             case 0:
                 return "مفيش اتصال بالنت.";
             default:

@@ -2,6 +2,7 @@ import { PROVIDERS, byId, ask } from './providers.js';
 import { runEnsemble, ensembleAvailable, readyProviders, isArtifactRequest } from './ensemble.js';
 import { runCommand } from './commands.js';
 import { detectTable, detectOrBuild, tableCsv } from './table.js';
+import { applySpec } from './sheet.js';
 import { buildXlsx } from './xlsx.js';
 import { buildDocx } from './docx.js';
 import { buildProject } from './project.js';
@@ -299,6 +300,7 @@ function openSaveMenu() {
   if (!text.trim()) { toast('مفيش رد'); return; }
   const found = detectTable(text);
   const table = found || detectOrBuild(text);
+  applySpec(table, lastPlan);
   const items = [];
   items.push(['Excel (xlsx)', () => saveAs(buildXlsx(table, lastPlan), `musaed-table-${stamp()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')]);
   items.push(['CSV', () => saveAs(new TextEncoder().encode(tableCsv(table)), `musaed-table-${stamp()}.csv`, 'text/csv')]);

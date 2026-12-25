@@ -33,9 +33,43 @@ public final class Sheet {
         return false;
     }
 
+    private static final String[] MONEY_WORDS = {"سعر", "تكلفة", "التكلفة", "مبلغ", "المبلغ", "راتب", "الراتب",
+            "قيمة", "القيمة", "جنيه", "ريال", "درهم", "دينار", "دولار", "يورو", "إجمالي", "اجمالي",
+            "cost", "price", "amount", "total", "salary", "egp", "usd", "sar", "aed"};
+
+    public static boolean isMoneyHeader(String h) {
+        if (h == null) return false;
+        String s = h.trim().toLowerCase();
+        for (String w : MONEY_WORDS) if (s.contains(w)) return true;
+        return false;
+    }
+
+    /** يشيل علامات الماركداون من خانة قبل ما تتكتب في أي ملف. */
+    public static String clean(String v) {
+        if (v == null) return "";
+        String s = v;
+        s = s.replace("**", "").replace("__", "").replace("`", "");
+        s = s.replaceAll("(?m)^\\s*#{1,6}\\s*", "");
+        s = s.replaceFirst("^\\s*>+\\s*", "");
+        s = s.replaceFirst("^\\s*[\\u2022\\u25CF\\u25AA\\u2713\\u2714\\u25A0\\u00B7\\u2013\\u2014\\-\\*]+\\s+", "");
+        s = s.replaceFirst("^\\s*\\(?\\d{1,3}[.)]\\s+", "");
+        s = s.replaceAll("\\s+", " ").trim();
+        return s;
+    }
+
     /** يبني مواصفات الأعمدة المحسوبة من خطة الفريق + يعلّم صف الإجمالي. */
     public static void apply(TableParser.Table t, String plan) {
         if (t == null) return;
+        // ٠) تنضيف علامات الماركداون من كل خانة
+        for (int i = 0; i < t.headers.size(); i++) t.headers.set(i, clean(t.headers.get(i)));
+        for (List<String> row : t.rows) {
+            for (int c = 0; c < row.size(); c++) {
+                String v = row.get(c);
+                if (v == null) continue;
+                if (v.trim().startsWith("=")) continue; // معادلة: منلمسش
+                row.set(c, clean(v));
+            }
+        }
         t.formulas.clear();
         t.params.clear();
         t.totalsRow = -1;
@@ -145,7 +179,7 @@ public final class Sheet {
         Spec s = new Spec();
         s.column = t.headers.get(idx).trim();
         s.expr = expr;
-        s.duration = isDurationHeader(s.column) || right.contains("مدة") || right.contains("ساعات");
+        s.duration = isDurationHeader(s.column) || right.matches(".*\\bمدة\\b.*");
         return s;
     }
 

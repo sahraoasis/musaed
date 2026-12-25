@@ -79,6 +79,21 @@ function reviewPrompt(question, plan, draft) {
   return s;
 }
 
+/** خطوة على أول مزود شغال؛ اللي يفشل بيتشال من باقي الخطوات. */
+async function step(state, ps, dead, preferred, prompt, timeoutSec, onStage, label) {
+  const order = [preferred, ...ps.filter(p => p.id !== preferred.id)];
+  let last = null;
+  for (const p of order) {
+    if (dead.has(p.id) || !(state.keys[p.id] || '').trim()) continue;
+    if (onStage) onStage(p.label + ' ' + label + '…');
+    const r = await ask(p.id, state.keys[p.id], state.model(p.id), prompt, { timeoutSec, onStage });
+    last = { r, p };
+    if (r.ok && r.text && r.text.trim()) return last;
+    dead.add(p.id);
+  }
+  return last;
+}
+
 export async function runEnsemble(state, question, onStage) {
   const t0 = Date.now();
   const ps = readyProviders(state);
@@ -95,35 +110,27 @@ export async function runEnsemble(state, question, onStage) {
   const producer = ps.length >= 2 ? ps[1] : ps[0];
   const reviewer = ps.length >= 3 ? ps[2] : ps[0];
   const used = [];
+  const dead = new Set();
 
-  if (onStage) onStage(planner.label + ' بيخطط…');
-  const plan = await ask(planner.id, state.keys[planner.id], state.model(planner.id),
-    planPrompt(question), { timeoutSec, onStage });
-  const planText = plan.ok ? plan.text.trim().slice(0, 1200) : '';
-  if (plan.ok) used.push(planner.label);
+  const planStep = await step(state, ps, dead, planner, planPrompt(question), timeoutSec, onStage, 'بيخطط');
+  const planText = planStep && planStep.r.ok ? planStep.r.text.trim().slice(0, 1500) : '';
+  if (planStep && planStep.r.ok) used.push(planStep.p.label);
 
-  if (onStage) onStage(producer.label + ' بيكتب المخرج…');
-  let draft = await ask(producer.id, state.keys[producer.id], state.model(producer.id),
-    producePrompt(question, planText), { timeoutSec, onStage });
-  if (!draft.ok) {
-    if (onStage) onStage(planner.label + ' بيكتب المخرج…');
-    draft = await ask(planner.id, state.keys[planner.id], state.model(planner.id),
-      augment(question), { timeoutSec, onStage });
-    if (!draft.ok) {
-      return { ok: false, text: '', error: draft.error, merged: false, plan: planText, used, tookMs: Date.now() - t0 };
-    }
-  } else {
-    used.push(producer.label);
+  let draftStep = await step(state, ps, dead, producer, producePrompt(question, planText), timeoutSec, onStage, 'بيكتب المخرج');
+  if (!draftStep || !draftStep.r.ok) {
+    draftStep = await step(state, ps, dead, planner, augment(question), timeoutSec, onStage, 'بيكتب المخرج');
   }
+  if (!draftStep || !draftStep.r.ok) {
+    return { ok: false, text: '', error: (draftStep && draftStep.r.error) || 'كل المزودين رجعوا خطأ — جرب تاني بعد شوية.', merged: false, plan: planText, used, tookMs: Date.now() - t0 };
+  }
+  used.push(draftStep.p.label);
 
-  if (onStage) onStage(reviewer.label + ' بيراجع ويصحّح…');
-  const fin = await ask(reviewer.id, state.keys[reviewer.id], state.model(reviewer.id),
-    reviewPrompt(question, planText, draft.text), { timeoutSec, onStage });
-  const merged = fin.ok && fin.text.trim().length > 20;
-  if (merged && !used.includes(reviewer.label)) used.push(reviewer.label);
+  const reviewStep = await step(state, ps, dead, reviewer, reviewPrompt(question, planText, draftStep.r.text), timeoutSec, onStage, 'بيراجع ويصحّح');
+  const merged = !!(reviewStep && reviewStep.r.ok && reviewStep.r.text.trim().length > 20);
+  if (merged && !used.includes(reviewStep.p.label)) used.push(reviewStep.p.label);
   return {
     ok: true,
-    text: merged ? fin.text : draft.text,
+    text: merged ? reviewStep.r.text : draftStep.r.text,
     merged,
     plan: planText,
     used,

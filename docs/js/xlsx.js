@@ -1,6 +1,6 @@
 import { zip } from './zip.js';
 import { tableCols } from './table.js';
-import { applySpec, specForColumn, evaluate, dateSerial, timeFraction, num, columnIndex, paramIndex } from './sheet.js';
+import { applySpec, specForColumn, evaluate, dateSerial, timeFraction, num, columnIndex, paramIndex, isMoneyHeader } from './sheet.js';
 
 const esc = s => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -100,12 +100,14 @@ function dataRowXml(rowNum, cells, types, tableRow, t) {
       const f = spec.expr ? translate(spec.expr, rowNum, t) : v.replace(/^=/, '');
       if (!f) { out += `<c r="${ref}" s="2"/>`; return; }
       const cached = spec.expr ? evaluate(t, tableRow, spec) : null;
-      out += `<c r="${ref}" s="${spec.duration ? 7 : 6}"><f>${esc(f)}</f>`;
+      const fstyle = spec.duration ? 7 : (t.headers && isMoneyHeader(t.headers[c]) ? 12 : 6);
+      out += `<c r="${ref}" s="${fstyle}"><f>${esc(f)}</f>`;
       if (cached != null) out += `<v>${spec.duration ? cached / 24 : cached}</v>`;
       out += '</c>';
       return;
     }
     const type = types[c] || 0;
+    const money = t.headers && isMoneyHeader(t.headers[c]);
     if (type === 2) {
       const serial = dateSerial(v);
       if (serial != null) { out += `<c r="${ref}" s="4"><v>${serial}</v></c>`; return; }
@@ -114,7 +116,7 @@ function dataRowXml(rowNum, cells, types, tableRow, t) {
       if (fr != null) { out += `<c r="${ref}" s="5"><v>${fr}</v></c>`; return; }
     } else if (type === 1) {
       const n = num(v);
-      if (n != null) { out += `<c r="${ref}" s="3"><v>${n}</v></c>`; return; }
+      if (n != null) { out += `<c r="${ref}" s="${money ? 11 : 3}"><v>${n}</v></c>`; return; }
     }
     if (!v) out += `<c r="${ref}" s="2"/>`;
     else out += `<c r="${ref}" s="2" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
@@ -131,7 +133,7 @@ function totalsRowXml(rowNum, cells, types, lastDataRow, t) {
     const numeric = !!spec || types[c] === 1;
     if (numeric && lastDataRow >= 2) {
       const range = colName(c + 1) + '2:' + colName(c + 1) + lastDataRow;
-      const style = spec && spec.duration ? 10 : 9;
+      const style = spec && spec.duration ? 10 : (t.headers && isMoneyHeader(t.headers[c]) ? 13 : 9);
       out += `<c r="${ref}" s="${style}"><f>SUM(${range})</f></c>`;
     } else if (!v) out += `<c r="${ref}" s="8"/>`;
     else out += `<c r="${ref}" s="8" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
@@ -141,7 +143,8 @@ function totalsRowXml(rowNum, cells, types, lastDataRow, t) {
 
 const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-  + '<numFmts count="3"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="hh:mm"/><numFmt numFmtId="166" formatCode="[h]:mm"/></numFmts>'
+  + '<numFmts count="5"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="hh:mm"/><numFmt numFmtId="166" formatCode="[h]:mm"/>'
+  + '<numFmt numFmtId="167" formatCode="#,##0.00"/><numFmt numFmtId="168" formatCode="#,##0.##"/></numFmts>'
   + '<fonts count="3"><font><sz val="11"/><name val="Arial"/><family val="2"/></font>'
   + '<font><b/><sz val="11"/><color rgb="FF1D2939"/><name val="Arial"/><family val="2"/></font>'
   + '<font><b/><sz val="11"/><color rgb="FF101828"/><name val="Arial"/><family val="2"/></font></fonts>'
@@ -152,18 +155,21 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   + '<border><left style="thin"><color rgb="FFC7CEDB"/></left><right style="thin"><color rgb="FFC7CEDB"/></right>'
   + '<top style="thin"><color rgb="FFC7CEDB"/></top><bottom style="thin"><color rgb="FFC7CEDB"/></bottom><diagonal/></border></borders>'
   + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-  + '<cellXfs count="11">'
+  + '<cellXfs count="14">'
   + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
   + '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>'
   + '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top" wrapText="1" readingOrder="2"/></xf>'
-  + '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="top" readingOrder="2"/></xf>'
+  + '<xf numFmtId="168" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="top" readingOrder="2"/></xf>'
   + '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="top" readingOrder="2"/></xf>'
   + '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="top" readingOrder="2"/></xf>'
-  + '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="top" readingOrder="2"/></xf>'
+  + '<xf numFmtId="168" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="top" readingOrder="2"/></xf>'
   + '<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="top" readingOrder="2"/></xf>'
   + '<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>'
-  + '<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2"/></xf>'
+  + '<xf numFmtId="168" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2"/></xf>'
   + '<xf numFmtId="166" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2"/></xf>'
+  + '<xf numFmtId="167" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="top" readingOrder="2"/></xf>'
+  + '<xf numFmtId="167" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="top" readingOrder="2"/></xf>'
+  + '<xf numFmtId="167" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2"/></xf>'
   + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 export function buildXlsx(table, spec) {

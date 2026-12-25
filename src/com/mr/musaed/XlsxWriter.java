@@ -133,10 +133,12 @@ public final class XlsxWriter {
     private static final String STYLES =
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                     + "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
-                    + "<numFmts count=\"3\">"
+                    + "<numFmts count=\"5\">"
                     + "<numFmt numFmtId=\"164\" formatCode=\"yyyy-mm-dd\"/>"
                     + "<numFmt numFmtId=\"165\" formatCode=\"hh:mm\"/>"
                     + "<numFmt numFmtId=\"166\" formatCode=\"[h]:mm\"/>"
+                    + "<numFmt numFmtId=\"167\" formatCode=\"#,##0.00\"/>"
+                    + "<numFmt numFmtId=\"168\" formatCode=\"#,##0.##\"/>"
                     + "</numFmts>"
                     + "<fonts count=\"3\">"
                     + "<font><sz val=\"11\"/><name val=\"Arial\"/><family val=\"2\"/></font>"
@@ -157,18 +159,21 @@ public final class XlsxWriter {
                     + "<bottom style=\"thin\"><color rgb=\"FFC7CEDB\"/></bottom><diagonal/></border>"
                     + "</borders>"
                     + "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
-                    + "<cellXfs count=\"11\">"
+                    + "<cellXfs count=\"14\">"
                     + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"                      // 0 default
                     + "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" wrapText=\"1\" readingOrder=\"2\"/></xf>"  // 1 header
                     + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"top\" wrapText=\"1\" readingOrder=\"2\"/></xf>"   // 2 text
-                    + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>" // 3 number
+                    + "<xf numFmtId=\"168\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>" // 3 number
                     + "<xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>" // 4 date
                     + "<xf numFmtId=\"165\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>" // 5 time
-                    + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>" // 6 formula number
+                    + "<xf numFmtId=\"168\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>" // 6 formula number
                     + "<xf numFmtId=\"166\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>" // 7 formula duration
                     + "<xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" wrapText=\"1\" readingOrder=\"2\"/></xf>" // 8 totals text
-                    + "<xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" readingOrder=\"2\"/></xf>" // 9 totals number
+                    + "<xf numFmtId=\"168\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" readingOrder=\"2\"/></xf>" // 9 totals number
                     + "<xf numFmtId=\"166\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" readingOrder=\"2\"/></xf>" // 10 totals duration
+                    + "<xf numFmtId=\"167\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>" // 11 money body
+                    + "<xf numFmtId=\"167\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>" // 12 money formula
+                    + "<xf numFmtId=\"167\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" readingOrder=\"2\"/></xf>" // 13 money totals
                     + "</cellXfs>"
                     + "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>"
                     + "</styleSheet>";
@@ -278,7 +283,9 @@ public final class XlsxWriter {
                     sb.append("<c r=\"").append(ref).append("\" s=\"2\"/>");
                 } else {
                     Double cached = spec.expr != null ? Sheet.evaluate(t, tableRow, spec) : null;
-                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(spec.duration ? 7 : 6).append("\">");
+                    int fstyle = spec.duration ? 7
+                            : (c < t.headers.size() && Sheet.isMoneyHeader(t.headers.get(c)) ? 12 : 6);
+                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(fstyle).append("\">");
                     sb.append("<f>").append(esc(f)).append("</f>");
                     if (cached != null) {
                         double cv = spec.duration ? cached / 24.0 : cached;
@@ -289,6 +296,7 @@ public final class XlsxWriter {
                 continue;
             }
             int type = c < types.length ? types[c] : 0;
+            boolean money = c < t.headers.size() && Sheet.isMoneyHeader(t.headers.get(c));
             if (type == 2) {
                 Double serial = Sheet.dateSerial(v);
                 if (serial != null) {
@@ -304,7 +312,8 @@ public final class XlsxWriter {
             } else if (type == 1) {
                 Double n = Sheet.num(v);
                 if (n != null) {
-                    sb.append("<c r=\"").append(ref).append("\" s=\"3\"><v>").append(n).append("</v></c>");
+                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(money ? 11 : 3)
+                            .append("\"><v>").append(n).append("</v></c>");
                     continue;
                 }
             }
@@ -329,7 +338,8 @@ public final class XlsxWriter {
             boolean numeric = spec != null || (c < types.length && types[c] == 1);
             if (numeric && lastDataRow >= 2) {
                 String range = col(c + 1) + "2:" + col(c + 1) + lastDataRow;
-                int style = spec != null && spec.duration ? 10 : 9;
+                boolean moneyCol = c < t.headers.size() && Sheet.isMoneyHeader(t.headers.get(c));
+                int style = spec != null && spec.duration ? 10 : (moneyCol ? 13 : 9);
                 sb.append("<c r=\"").append(ref).append("\" s=\"").append(style).append("\"><f>SUM(")
                         .append(range).append(")</f></c>");
             } else if (v.isEmpty()) {

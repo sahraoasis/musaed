@@ -10,14 +10,20 @@ public final class Providers {
         public final String model;
         public final String keyUrl;
         public final boolean gemini;
+        public final boolean anthropic;
 
         P(String id, String label, String url, String model, String keyUrl, boolean gemini) {
+            this(id, label, url, model, keyUrl, gemini, false);
+        }
+
+        P(String id, String label, String url, String model, String keyUrl, boolean gemini, boolean anthropic) {
             this.id = id;
             this.label = label;
             this.url = url;
             this.model = model;
             this.keyUrl = keyUrl;
             this.gemini = gemini;
+            this.anthropic = anthropic;
         }
     }
 
@@ -31,7 +37,13 @@ public final class Providers {
             new P("mistral", "Mistral", "https://api.mistral.ai/v1",
                     "mistral-small-latest", "https://console.mistral.ai/api-keys", false),
             new P("huggingface", "Hugging Face", "https://router.huggingface.co/v1",
-                    "meta-llama/Llama-3.1-8B-Instruct", "https://huggingface.co/settings/tokens", false)
+                    "meta-llama/Llama-3.1-8B-Instruct", "https://huggingface.co/settings/tokens", false),
+            new P("anthropic", "Claude (Anthropic)", "https://api.anthropic.com/v1",
+                    "claude-haiku-5-5", "https://platform.claude.com/settings/keys", false, true),
+            new P("github", "GitHub Models", "https://models.github.ai/inference",
+                    "openai/gpt-4.1", "https://github.com/settings/tokens", false),
+            new P("cloudflare", "Cloudflare Workers AI", "https://api.cloudflare.com/client/v4/accounts/",
+                    "@cf/meta/llama-3.1-8b-instruct", "https://dash.cloudflare.com/profile/api-tokens", false)
     };
 
     public static P get(String id) {

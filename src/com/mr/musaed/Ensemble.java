@@ -117,6 +117,32 @@ public final class Ensemble {
         return sb.toString();
     }
 
+    /** نتيجة خطوة: الرد + المزود اللي رد فعلًا. */
+    private static final class Step {
+        AiClient.Reply r;
+        Providers.P p;
+    }
+
+    /** ينفّذ خطوة على أول مزود شغال، ولو وقع يجرّب اللي بعده بدل ما يقف. */
+    private static Step step(Prefs prefs, List<Providers.P> ps, java.util.Set<String> dead,
+                             Providers.P preferred, String prompt, int timeout,
+                             AiClient.Progress cb, String label) {
+        List<Providers.P> order = new ArrayList<>();
+        order.add(preferred);
+        for (Providers.P p : ps) if (!p.id.equals(preferred.id)) order.add(p);
+        Step last = new Step();
+        for (Providers.P p : order) {
+            if (dead.contains(p.id) || !prefs.hasKey(p.id)) continue;
+            if (cb != null) cb.status(p.label + " " + label + "…");
+            AiClient.Reply r = AiClient.ask(p.id, prefs.apiKey(p.id), prefs.model(p.id), prompt, timeout);
+            last.r = r;
+            last.p = p;
+            if (r.ok && r.text != null && !r.text.trim().isEmpty()) return last;
+            dead.add(p.id);
+        }
+        return last;
+    }
+
     public static Result run(Prefs prefs, final String question, final AiClient.Progress cb) {
         long t0 = System.currentTimeMillis();
         final Result out = new Result();
@@ -137,45 +163,39 @@ public final class Ensemble {
         Providers.P planner = ps.get(0);
         Providers.P producer = ps.size() >= 2 ? ps.get(1) : ps.get(0);
         Providers.P reviewer = ps.size() >= 3 ? ps.get(2) : ps.get(0);
+        java.util.Set<String> dead = new java.util.HashSet<>();
 
-        // ١) تخطيط
-        if (cb != null) cb.status(planner.label + " بيخطط…");
-        AiClient.Reply plan = AiClient.ask(planner.id, prefs.apiKey(planner.id), prefs.model(planner.id),
-                planPrompt(question), timeout);
-        String planText = plan.ok ? plan.text.trim() : "";
-        if (planText.length() > 1200) planText = planText.substring(0, 1200);
+        // ١) مواصفات
+        Step planStep = step(prefs, ps, dead, planner, planPrompt(question), timeout, cb, "بيخطط");
+        String planText = planStep.r != null && planStep.r.ok ? planStep.r.text.trim() : "";
+        if (planText.length() > 1500) planText = planText.substring(0, 1500);
         out.plan = planText;
-        if (plan.ok) out.used.add(planner.label);
+        if (planStep.p != null && planStep.r != null && planStep.r.ok) out.used.add(planStep.p.label);
 
         // ٢) تنفيذ
-        if (cb != null) cb.status(producer.label + " بيكتب المخرج…");
-        AiClient.Reply draft = AiClient.ask(producer.id, prefs.apiKey(producer.id), prefs.model(producer.id),
-                producePrompt(question, planText), timeout);
-        if (!draft.ok) {
-            // لو المنتج وقع، المخطط يكتب المخرج بنفسه
-            if (cb != null) cb.status(planner.label + " بيكتب المخرج…");
-            draft = AiClient.ask(planner.id, prefs.apiKey(planner.id), prefs.model(planner.id),
-                    augment(question), timeout);
-            if (!draft.ok) {
-                out.error = draft.error;
-                out.tookMs = System.currentTimeMillis() - t0;
-                return out;
-            }
-        } else {
-            out.used.add(producer.label);
+        Step draftStep = step(prefs, ps, dead, producer, producePrompt(question, planText), timeout, cb, "بيكتب المخرج");
+        if (draftStep.r == null || !draftStep.r.ok) {
+            // كل المزودين وقعوا في التنفيذ: نجرب الطريق المباشر على أول واحد لسه فيه أمل
+            draftStep = step(prefs, ps, dead, planner, augment(question), timeout, cb, "بيكتب المخرج");
         }
+        if (draftStep.r == null || !draftStep.r.ok) {
+            out.error = draftStep.r != null && draftStep.r.error != null && !draftStep.r.error.isEmpty()
+                    ? draftStep.r.error : "كل المزودين رجعوا خطأ — جرب تاني بعد شوية.";
+            out.tookMs = System.currentTimeMillis() - t0;
+            return out;
+        }
+        out.used.add(draftStep.p.label);
 
-        // ٣) مراجعة وتصحيح
-        if (cb != null) cb.status(reviewer.label + " بيراجع ويصحّح…");
-        AiClient.Reply fin = AiClient.ask(reviewer.id, prefs.apiKey(reviewer.id), prefs.model(reviewer.id),
-                reviewPrompt(question, planText, draft.text), timeout);
+        // ٣) فحص وتصحيح
+        Step reviewStep = step(prefs, ps, dead, reviewer,
+                reviewPrompt(question, planText, draftStep.r.text), timeout, cb, "بيراجع ويصحّح");
         out.ok = true;
-        if (fin.ok && fin.text.trim().length() > 20) {
-            out.text = fin.text;
-            if (!out.used.contains(reviewer.label)) out.used.add(reviewer.label);
+        if (reviewStep.r != null && reviewStep.r.ok && reviewStep.r.text.trim().length() > 20) {
+            out.text = reviewStep.r.text;
+            if (!out.used.contains(reviewStep.p.label)) out.used.add(reviewStep.p.label);
             out.merged = true;
         } else {
-            out.text = draft.text;
+            out.text = draftStep.r.text;
         }
         out.tookMs = System.currentTimeMillis() - t0;
         return out;

@@ -9,8 +9,26 @@ export const PROVIDERS = [
   { id: 'mistral', label: 'Mistral', url: 'https://api.mistral.ai/v1',
     model: 'mistral-small-latest', keyUrl: 'https://console.mistral.ai/api-keys' },
   { id: 'huggingface', label: 'Hugging Face', url: 'https://router.huggingface.co/v1',
-    model: 'meta-llama/Llama-3.1-8B-Instruct', keyUrl: 'https://huggingface.co/settings/tokens' }
+    model: 'meta-llama/Llama-3.1-8B-Instruct', keyUrl: 'https://huggingface.co/settings/tokens' },
+  { id: 'anthropic', label: 'Claude (Anthropic)', url: 'https://api.anthropic.com/v1',
+    model: 'claude-haiku-5-5', keyUrl: 'https://platform.claude.com/settings/keys', anthropic: true },
+  { id: 'github', label: 'GitHub Models', url: 'https://models.github.ai/inference',
+    model: 'openai/gpt-4.1', keyUrl: 'https://github.com/settings/tokens' },
+  { id: 'cloudflare', label: 'Cloudflare Workers AI', url: 'https://api.cloudflare.com/client/v4/accounts/',
+    model: '@cf/meta/llama-3.1-8b-instruct', keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', cloudflare: true }
 ];
+
+/** مفتاح كلاودفلير شكله account_id:token */
+export function splitCloudflare(key) {
+  const parts = String(key || '').trim().split(/[:|\s]+/);
+  if (parts.length < 2) return null;
+  const account = parts[0].trim();
+  const token = parts.slice(1).join(':').trim();
+  if (account.length < 10 || token.length < 10) return null;
+  return { account, token };
+}
+
+export const ANTHROPIC_VERSION = '2023-06-01';
 
 export const SYSTEM = 'أنت «مساعدي»، مساعد عربي. ردودك بالعربي وبأسلوب بسيط ومباشر من غير مقدمات. '
   + 'خلي الرد قصير (٢ إلى ٤ جمل) إلا لو المستخدم طلب تفصيل، ولو فيه خطوات اكتبها كنقاط قصيرة.';
@@ -39,13 +57,25 @@ function mapError(code, msg, p) {
   if (code === 400) {
     if (low.includes('api key') || low.includes('api_key') || low.includes('credential')) return 'المفتاح غلط أو مش مفعّل — راجع المفتاح في الإعدادات.';
     if (low.includes('model')) return 'الموديل مش متاح للمفتاح ده — غيّر اسم الموديل.';
+    if (low.includes('credit balance') || low.includes('billing') || low.includes('quota') || low.includes('payment')) {
+      return 'مفتاح ' + p.label + ' شغال، بس مفيش رصيد كفاية. كلود مدفوع مسبقًا — اشحن من '
+        + 'platform.claude.com/settings/billing (أقل شحن ٥ دولار)، أو استخدم مزود مجاني زي Gemini أو Groq.';
+    }
     return 'الطلب مرفوض: ' + (msg || '').slice(0, 160);
   }
   if (code === 401) return 'المفتاح غلط أو مش مفعّل — راجع المفتاح في الإعدادات.';
-  if (code === 402) return 'الرصيد خلص عند ' + p.label + '.';
-  if (code === 403) return 'المفتاح مش مسموح له بالموديل ده.';
+  if (code === 402) return 'الرصيد خلص عند ' + p.label + ' — اشحن المحفظة أو غيّر المزود.';
+  if (code === 403) {
+    if (p.id === 'github') return 'توكن GitHub مش عليه صلاحية Models. اعمل توكن fine-grained وفعّل عليه Models: read.';
+    if (p.id === 'cloudflare') return 'توكن Cloudflare مش عليه صلاحية Workers AI. اعمل توكن بصلاحية Workers AI Read.';
+    return 'المفتاح مش مسموح له بالموديل ده.';
+  }
   if (code === 404) return 'الموديل مش موجود — غيّر اسم الموديل.';
-  if (code === 429) return 'وصلت لحد الاستخدام المجاني — استنى دقيقة وجرب تاني.';
+  if (code === 429) {
+    if (p.id === 'github') return 'خلص حد GitHub Models المجاني (١٠–١٥ طلب/دقيقة و٥٠–١٥٠/يوم). استنى أو استخدم مزود تاني.';
+    if (p.id === 'cloudflare') return 'خلص حد Cloudflare المجاني (١٠ آلاف neuron يوميًا). بيتجدد ٠٠:٠٠ UTC.';
+    return 'وصلت لحد الاستخدام في ' + p.label + ' — استنى دقيقة وجرب تاني، أو خلي الفريق يستخدم مزود تاني.';
+  }
   if (code >= 500) return 'سيرفر ' + p.label + ' مش متاح دلوقتي — جرب تاني.';
   return 'خطأ HTTP ' + code;
 }
@@ -71,9 +101,35 @@ async function attempt(providerId, key, model, question, timeoutMs) {
       systemInstruction: { parts: [{ text: systemFor(question) }] },
       generationConfig: { temperature: 0.6, maxOutputTokens: 900 }
     };
+  } else if (p.cloudflare) {
+    const cf = splitCloudflare(key);
+    if (!cf) {
+      out.error = 'مفتاح Cloudflare لازم يكون بالشكل ده: account_id:token — الأكاونت آي دي من صفحة Workers AI، '
+        + 'والتوكن من My Profile ← API Tokens بصلاحية Workers AI Read.';
+      return out;
+    }
+    url = p.url + cf.account + '/ai/v1/chat/completions';
+    headers.Authorization = 'Bearer ' + cf.token;
+    body = {
+      model, temperature: 0.6, max_tokens: 2000,
+      messages: [{ role: 'system', content: systemFor(question) }, { role: 'user', content: question }]
+    };
+  } else if (p.anthropic) {
+    url = p.url + '/messages';
+    headers['x-api-key'] = key;
+    headers['anthropic-version'] = ANTHROPIC_VERSION;
+    headers['anthropic-dangerous-direct-browser-access'] = 'true';
+    body = {
+      model, max_tokens: 2000, system: systemFor(question),
+      messages: [{ role: 'user', content: question }]
+    };
   } else {
     url = p.url + '/chat/completions';
     headers.Authorization = 'Bearer ' + key;
+    if (p.id === 'github') {
+      headers.Accept = 'application/vnd.github+json';
+      headers['X-GitHub-Api-Version'] = '2022-11-28';
+    }
     if (p.id === 'openrouter') { headers['HTTP-Referer'] = location.origin; headers['X-Title'] = 'Musaed Web'; }
     body = {
       model, temperature: 0.6, max_tokens: 900,
@@ -107,6 +163,26 @@ async function attempt(providerId, key, model, question, timeoutMs) {
       }
     }
     if (json.promptFeedback && json.promptFeedback.blockReason) {
+      out.error = 'المزود رفض يرد على السؤال ده — جرّب تصيغه بطريقة تانية.';
+      return out;
+    }
+  } else if (p.cloudflare) {
+    const cf = splitCloudflare(key);
+    if (!cf) {
+      out.error = 'مفتاح Cloudflare لازم يكون بالشكل ده: account_id:token — الأكاونت آي دي من صفحة Workers AI، '
+        + 'والتوكن من My Profile ← API Tokens بصلاحية Workers AI Read.';
+      return out;
+    }
+    url = p.url + cf.account + '/ai/v1/chat/completions';
+    headers.Authorization = 'Bearer ' + cf.token;
+    body = {
+      model, temperature: 0.6, max_tokens: 2000,
+      messages: [{ role: 'system', content: systemFor(question) }, { role: 'user', content: question }]
+    };
+  } else if (p.anthropic) {
+    const blocks = (json.content || []).filter(b => (b.type || 'text') === 'text').map(b => b.text || '').filter(Boolean);
+    if (blocks.length) { out.ok = true; out.text = blocks.join('\n').trim(); return out; }
+    if (json.stop_reason === 'refusal') {
       out.error = 'المزود رفض يرد على السؤال ده — جرّب تصيغه بطريقة تانية.';
       return out;
     }
