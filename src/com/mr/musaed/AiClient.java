@@ -16,6 +16,8 @@ public final class AiClient {
         public String error = "";
         public boolean retryable;
         public boolean retried;
+        public boolean fallbackModel;
+        public int httpCode;
         public long tookMs;
     }
 
@@ -26,6 +28,8 @@ public final class AiClient {
             + "لو السؤال محتاج خطوات، اكتبها كنقاط قصيرة.";
 
     public static final int CONNECT_MS = 20000;
+    /** لو الموديل مش موجود عند جيميني، بنجرب الـalias العام مرة واحدة. */
+    private static final String GEMINI_FALLBACK_MODEL = "gemini-flash-latest";
     public static final int DEFAULT_READ_SEC = 120;
     private static final int RETRY_DELAY_MS = 2000;
 
@@ -51,6 +55,16 @@ public final class AiClient {
     public static Reply ask(String providerId, String key, String model, String question, int readSec) {
         long t0 = System.currentTimeMillis();
         Reply r = attempt(providerId, key, model, question, readSec);
+        if (!r.ok && r.httpCode == 404 && "gemini".equals(providerId)
+                && !GEMINI_FALLBACK_MODEL.equals(model)) {
+            Reply fb = attempt(providerId, key, GEMINI_FALLBACK_MODEL, question, readSec);
+            if (fb.ok) {
+                fb.fallbackModel = true;
+                fb.tookMs = System.currentTimeMillis() - t0;
+                return fb;
+            }
+            r = fb;
+        }
         if (r.retryable) {
             try {
                 Thread.sleep(RETRY_DELAY_MS);
@@ -115,6 +129,7 @@ public final class AiClient {
 
     static Reply parse(Providers.P p, Http.Res res, int readSec) {
         Reply out = new Reply();
+        out.httpCode = res.code;
         if (res.ioError != null) {
             String e = res.ioError;
             if (Http.ERR_TIMEOUT.equals(e)) {
