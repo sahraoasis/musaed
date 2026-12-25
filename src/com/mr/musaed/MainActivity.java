@@ -182,6 +182,25 @@ public class MainActivity extends Activity {
         super.onResume();
         updateProviderLine();
         maybeCheckUpdates();
+        if (Sync.isLinked(prefs) && System.currentTimeMillis() - prefs.syncAt() > 20000L) {
+            new Thread(() -> {
+                final String r = Sync.pull(this, prefs);
+                runOnUiThread(() -> {
+                    if (r.startsWith("متزامن")) {
+                        updateProviderLine();
+                        renderHistory();
+                    }
+                });
+            }).start();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (Sync.isLinked(prefs)) {
+            new Thread(() -> Sync.push(this, prefs)).start();
+        }
     }
 
     private String currentVersion() {

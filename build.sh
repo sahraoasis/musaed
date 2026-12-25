@@ -16,12 +16,12 @@ SDK="${SDK:-/workspace/sdk}"
 BT="$SDK/android-14"
 PLATFORM="$SDK/android-34/android.jar"
 JDK="${JDK:-$SDK/jdk17/bin}"
-VER="${VER:-1.0.4}"
-VC="${VC:-5}"
+VER="${VER:-1.0.5}"
+VC="${VC:-6}"
 
 cd "$ROOT"
 rm -rf build
-mkdir -p build/res build/gen build/classes build/dex
+mkdir -p build/res build/gen build/classes build/dex assets
 
 echo "== aapt2 compile"
 "$BT/aapt2" compile --dir res -o build/res.zip

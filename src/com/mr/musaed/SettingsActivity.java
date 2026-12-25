@@ -348,6 +348,15 @@ public class SettingsActivity extends Activity {
                 Ui.color("#667085"), false);
         c.addView(hint);
 
+        TextView sync = tv("ربط المتصفح (مزامنة مع نسخة الويب) ›", 14f, Ui.color("#101828"), false);
+        sync.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 6));
+        sync.setOnClickListener(v -> startActivity(new Intent(this, SyncActivity.class)));
+        c.addView(sync);
+
+        TextView syncHint = tv("ملف مشفّر في حسابك على GitHub: المفاتيح والإعدادات والمحادثات تتنقل بين الموبايل والمتصفح.", 11.5f,
+                Ui.color("#667085"), false);
+        c.addView(syncHint);
+
         TextView project = tv("صدّر مشروع (zip) من آخر رد فيه كود ›", 14f, Ui.color("#101828"), false);
         project.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 6));
         project.setOnClickListener(v -> exportLastProject());

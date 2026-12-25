@@ -123,4 +123,46 @@ public class Prefs {
     public void setEnsembleOn(boolean on) {
         sp.edit().putBoolean("ensemble", on).apply();
     }
+
+    // ---------- المزامنة ----------
+    public String syncToken() {
+        return Crypto.dec(sp.getString("sync_tok", ""));
+    }
+
+    public String syncOwner() {
+        return sp.getString("sync_owner", "");
+    }
+
+    public String syncKey() {
+        return Crypto.dec(sp.getString("sync_key", ""));
+    }
+
+    public void setSync(String token, String owner, String key) {
+        sp.edit()
+                .putString("sync_tok", Crypto.enc(token))
+                .putString("sync_owner", owner)
+                .putString("sync_key", Crypto.enc(key))
+                .apply();
+    }
+
+    public void clearSync() {
+        sp.edit().remove("sync_tok").remove("sync_owner").remove("sync_key")
+                .remove("sync_sha").remove("sync_at").apply();
+    }
+
+    public String syncSha() {
+        return sp.getString("sync_sha", "");
+    }
+
+    public void setSyncSha(String sha) {
+        sp.edit().putString("sync_sha", sha == null ? "" : sha).apply();
+    }
+
+    public long syncAt() {
+        return sp.getLong("sync_at", 0L);
+    }
+
+    public void setSyncAt(long t) {
+        sp.edit().putLong("sync_at", t).apply();
+    }
 }

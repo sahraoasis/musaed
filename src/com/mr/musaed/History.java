@@ -67,4 +67,19 @@ public class History {
     public static void clear(Context c) {
         sp(c).edit().putString("items", "[]").apply();
     }
+
+    public static void save(Context c, List<Item> items) {
+        JSONArray arr = new JSONArray();
+        for (Item i : items) {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("q", i.q);
+                o.put("a", i.a);
+                o.put("t", i.t);
+            } catch (Exception ignored) {
+            }
+            arr.put(o);
+        }
+        sp(c).edit().putString("items", arr.toString()).apply();
+    }
 }
