@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4F7DF3">
+<title>مساعدي — نسخة المتصفح</title>
+<meta name="description" content="مساعد صوتي عربي في المتصفح: أوامر سريعة، مزودين ذكاء اصطناعي بمفتاحك، دمج مزودين، وحفظ الردود كملفات.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <img src="icon.svg" alt="" class="logo" width="46" height="46">
+      <div>
+        <h1>مساعدي</h1>
+        <p class="tag">نسخة المتصفح — أوامر سريعة وذكاء اصطناعي بمفتاحك</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btnSync" class="icon-btn" title="ربط مع التطبيق" aria-label="ربط">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3.9 12c0-1.7 1.4-3.1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7c-1.7 0-3.1-1.4-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.7 0 3.1 1.4 3.1 3.1s-1.4 3.1-3.1 3.1h-4V17h4a5 5 0 0 0 0-10z"/></svg>
+      </button>
+      <button id="btnSettings" class="icon-btn" title="الإعدادات" aria-label="الإعدادات">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M19.14 12.94a7.6 7.6 0 0 0 .06-.94 7.6 7.6 0 0 0-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7.3 7.3 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <button id="btnMic" class="mic" aria-label="اضغط واتكلم">
+        <svg viewBox="0 0 24 24" width="52" height="52"><path fill="#fff" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+      </button>
+      <p id="status" class="status">اضغط واتكلم</p>
+
+      <div class="input-row">
+        <input id="input" type="text" placeholder="اكتب أمرك أو سؤالك…" autocomplete="off">
+        <button id="btnSend" class="send" aria-label="إرسال">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path fill="#fff" d="M2 21 23 12 2 3l0 7 15 2-15 2z"/></svg>
+        </button>
+      </div>
+
+      <div class="chips" id="chips"></div>
+
+      <div class="meta-row">
+        <button id="btnMode" class="chip mode">مدموج</button>
+        <span id="providerLine" class="provider-line">المزود: —</span>
+      </div>
+    </section>
+
+    <section id="replyCard" class="card reply hidden">
+      <div class="card-head">
+        <span class="label">الرد</span>
+        <div class="card-actions">
+          <button class="mini" id="btnCopy">نسخ</button>
+          <button class="mini" id="btnSpeak">سماع</button>
+        </div>
+      </div>
+      <p id="mergedNote" class="merged hidden"></p>
+      <div id="replyText" class="reply-text"></div>
+      <div class="reply-actions">
+        <button class="mini" id="btnSaveFile">احفظ كملف</button>
+        <button class="mini hidden" id="btnSaveCode">احفظ الكود</button>
+        <button class="mini hidden" id="btnProject">صدّر مشروع</button>
+      </div>
+    </section>
+
+    <section class="history">
+      <div class="history-head">
+        <h2>آخر الأوامر</h2>
+        <button id="btnClear" class="link danger">مسح</button>
+      </div>
+      <div id="historyList"></div>
+    </section>
+
+    <p class="footer">بدون تتبع — الاتصال مباشر بمزود واحد (أو أكتر في وضع الدمج) تختاره أنت. المفاتيح بتتخزن في متصفحك بس.</p>
+  </main>
+</div>
+
+<!-- لوحة الإعدادات -->
+<div id="settingsPanel" class="panel hidden" role="dialog" aria-label="الإعدادات">
+  <div class="panel-inner">
+    <div class="panel-head">
+      <h2>الإعدادات</h2>
+      <button id="btnCloseSettings" class="icon-btn" aria-label="إغلاق">✕</button>
+    </div>
+
+    <h3>مزوّد الذكاء الاصطناعي</h3>
+    <p class="hint">حط مفتاح مزود واحد على الأقل. المفاتيح بتتخزن في متصفحك (localStorage) ومش بتتبعت لأي مكان غير سيرفر المزود نفسه.</p>
+    <div id="providersBox"></div>
+
+    <h3>الدمج والمهل</h3>
+    <label class="switch-row">
+      <span>استخدم كل المفاتيح في نفس الطلب (دمج)</span>
+      <input type="checkbox" id="ensembleToggle">
+    </label>
+    <p class="hint">بمفتاحين: مزود يجهز ومزود يراجع ويدمج. بثلاثة: اتنين يجهزوا بالتوازي والتالت يدمج.</p>
+    <label class="field-row">
+      <span>مهلة الرد (ثانية)</span>
+      <input type="number" id="timeoutInput" min="30" max="300" step="10">
+    </label>
+
+    <h3>الربط مع التطبيق</h3>
+    <p class="hint">من التطبيق: الإعدادات ← «ربط المتصفح» ← انسخ رمز الربط. الصق الرمز هنا، وبعدها الإعدادات والمفاتيح والمحادثات بتتزامن في ملف خاص على حسابك في GitHub (مشفر).</p>
+    <div class="row">
+      <input id="pairInput" type="text" placeholder="الصق رمز الربط هنا" class="grow">
+      <button id="btnPair" class="btn">ربط</button>
+    </div>
+    <p id="syncStatus" class="hint"></p>
+    <div class="row">
+      <button id="btnSyncNow" class="btn ghost">مزامنة الآن</button>
+      <button id="btnUnpair" class="btn ghost danger">فصل الربط</button>
+    </div>
+
+    <h3>حول</h3>
+    <p class="about">
+      <strong>مساعدي — نسخة المتصفح</strong><br>
+      Developed by Mohamed Radwan — 2026<br>
+      نفس محرك تطبيق الأندرويد: أوامر سريعة، مزودين بمفتاحك، دمج مزودين، حفظ الردود كـ Excel/Word/CSV/PDF(طباعة)/TXT، وحفظ الكود وتصدير مشروع zip.<br>
+      <span class="hint">مفيش سيرفر خاص بينا: كل الطلبات من متصفحك على طول للمزود اللي اختارته.</span>
+    </p>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
