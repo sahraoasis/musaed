@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String pendingCommand = null;
     private long aiStart = 0;
+    private String lastQuestion = null;
+    private String altProviderId = null;
 
     private final Runnable aiTicker = new Runnable() {
         @Override
@@ -123,6 +125,13 @@ public class MainActivity extends Activity {
                 }
                 tts.speak(t);
             }
+        });
+        findViewById(R.id.btnAltProvider).setOnClickListener(v -> {
+            if (altProviderId == null) return;
+            prefs.setDefaultProvider(altProviderId);
+            updateProviderLine();
+            updateAltProviderButton(false);
+            if (lastQuestion != null) submit(lastQuestion);
         });
         findViewById(R.id.btnClear).setOnClickListener(v -> {
             History.clear(this);
@@ -342,6 +351,8 @@ public class MainActivity extends Activity {
         tts.stop();
         setStatus("بشوف الأمر…");
 
+        lastQuestion = q;
+        updateAltProviderButton(false);
         final Commands.Out out = Commands.run(this, q, prefs);
 
         if (out.needsPermission != null) {
@@ -374,8 +385,14 @@ public class MainActivity extends Activity {
             ui.removeCallbacks(aiTicker);
             ui.postDelayed(aiTicker, 5000);
             pool.execute(() -> {
-                AiClient.Reply r = AiClient.ask(prefs, q);
-                ui.post(() -> finish(q, r.ok ? r.text : r.error));
+                AiClient.Reply r = AiClient.ask(prefs, q, progressText ->
+                        ui.post(() -> {
+                            if (aiStart != 0) setStatus(progressText);
+                        }));
+                ui.post(() -> {
+                    finish(q, r.ok ? r.text : r.error);
+                    if (!r.ok) updateAltProviderButton(true);
+                });
             });
             return;
         }
@@ -411,6 +428,33 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return true;
         }
+    }
+
+    private void updateAltProviderButton(boolean allowShow) {
+        TextView btn = findViewById(R.id.btnAltProvider);
+        if (!allowShow) {
+            btn.setVisibility(View.GONE);
+            altProviderId = null;
+            return;
+        }
+        String cur = prefs.defaultProvider();
+        String found = null;
+        String label = null;
+        for (Providers.P p : Providers.ALL) {
+            if (!p.id.equals(cur) && prefs.hasKey(p.id)) {
+                found = p.id;
+                label = p.label;
+                break;
+            }
+        }
+        if (found == null) {
+            btn.setVisibility(View.GONE);
+            altProviderId = null;
+            return;
+        }
+        altProviderId = found;
+        btn.setText("جرّب مزود تاني: " + label);
+        btn.setVisibility(View.VISIBLE);
     }
 
     private void setStatus(String s) {

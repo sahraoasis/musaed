@@ -18,6 +18,7 @@ public final class AiClient {
         public boolean retried;
         public boolean fallbackModel;
         public int httpCode;
+        public String modelUsed = "";
         public long tookMs;
     }
 
@@ -33,9 +34,22 @@ public final class AiClient {
     public static final int DEFAULT_READ_SEC = 120;
     private static final int RETRY_DELAY_MS = 2000;
 
+    public interface Progress {
+        void status(String text);
+    }
+
+    /** ترتيب الموديلات البديلة لجيميني لو الموديل الحالي مش متاح أو السيرفر مشغول. */
+    private static final String[] GEMINI_CHAIN = {
+            "gemini-2.0-flash", "gemini-2.5-flash", "gemini-flash-latest"
+    };
+
     private AiClient() {}
 
     public static Reply ask(Prefs prefs, String question) {
+        return ask(prefs, question, null);
+    }
+
+    public static Reply ask(Prefs prefs, String question, Progress cb) {
         String id = prefs.defaultProvider();
         String key = prefs.apiKey(id);
         if (key.isEmpty()) {
@@ -44,7 +58,48 @@ public final class AiClient {
                     + ". افتح الإعدادات وحط المفتاح.";
             return r;
         }
+        if (Providers.get(id).gemini) {
+            return askGeminiChain(prefs, key, prefs.model(id), question, prefs.aiTimeoutSec(), cb);
+        }
         return ask(id, key, prefs.model(id), question, prefs.aiTimeoutSec());
+    }
+
+    /** جيميني: يجرب الموديل الحالي ثم قائمة بدائل، ولو السيرفر مشغول (429/503) يستنى ٣ ثواني ويجرب تاني. */
+    private static Reply askGeminiChain(Prefs prefs, String key, String chosen, String question,
+                                        int readSec, Progress cb) {
+        long t0 = System.currentTimeMillis();
+        java.util.List<String> chain = buildGeminiChain(chosen);
+        Reply last = null;
+        for (int i = 0; i < chain.size(); i++) {
+            String model = chain.get(i);
+            Reply r = attempt("gemini", key, model, question, readSec);
+            if (!r.ok && (r.retryable || r.httpCode == 429)) {
+                if (cb != null) cb.status("جوجل مشغول — بجرب تاني…");
+                try {
+                    Thread.sleep(3000);
+                } catch (InterruptedException ignored) {
+                }
+                r = attempt("gemini", key, model, question, readSec);
+            }
+            r.modelUsed = model;
+            if (r.ok) {
+                if (!model.equals(chosen)) prefs.setModel("gemini", model);
+                r.fallbackModel = !model.equals(chosen);
+                r.tookMs = System.currentTimeMillis() - t0;
+                return r;
+            }
+            last = r;
+            if (!isModelIssue(r)) break; // مفتاح غلط أو مشكلة تانية — مفيش فايدة من موديل تاني
+            if (i + 1 < chain.size() && cb != null) cb.status("بجرب موديل تاني…");
+        }
+        if (last != null) {
+            last.tookMs = System.currentTimeMillis() - t0;
+            if (last.httpCode == 503 || last.httpCode == 429) {
+                last.error = "جوجل مشغول أو الموديل مش متاح دلوقتي — جرب تاني بعد شوية، "
+                        + "أو غيّر الموديل من الإعدادات.";
+            }
+        }
+        return last == null ? new Reply() : last;
     }
 
     public static Reply ask(String providerId, String key, String model, String question) {
@@ -76,6 +131,21 @@ public final class AiClient {
         r.tookMs = System.currentTimeMillis() - t0;
         if (!r.ok && r.retried) r.error = r.error + " (بعد محاولتين)";
         return r;
+    }
+
+    /** ترتيب الموديلات اللي هنجربها: المختار الأول، وبعده البدائل بدون تكرار. */
+    static java.util.List<String> buildGeminiChain(String chosen) {
+        java.util.List<String> chain = new java.util.ArrayList<>();
+        if (chosen != null && !chosen.trim().isEmpty()) chain.add(chosen.trim());
+        for (String m : GEMINI_CHAIN) if (!chain.contains(m)) chain.add(m);
+        return chain;
+    }
+
+    /** هل الخطأ بسبب الموديل/زحمة السيرفر (يعني يستاهل نجرب موديل تاني)؟ */
+    static boolean isModelIssue(Reply r) {
+        if (r == null) return false;
+        if (r.httpCode == 404 || r.httpCode == 503 || r.httpCode == 429) return true;
+        return r.httpCode == 400 && r.error != null && r.error.contains("موديل");
     }
 
     private static Reply attempt(String providerId, String key, String model, String question, int readSec) {
