@@ -240,12 +240,16 @@ public class SettingsActivity extends Activity {
                 testOut.setText("بجرّب…");
                 final String model = modelField.getText().toString().trim().isEmpty()
                         ? prov.model : modelField.getText().toString().trim();
+                final long started = System.currentTimeMillis();
                 pool.execute(() -> {
                     AiClient.Reply r = AiClient.ask(prov.id, key, model, "اكتب كلمة: تمام");
+                    final long ms = System.currentTimeMillis() - started;
                     ui.post(() -> {
                         if (r.ok) {
                             testOut.setTextColor(Ui.color("#12B886"));
-                            testOut.setText("شغال ✓ — رد: " + cut(r.text, 60));
+                            testOut.setText("شغال ✓ في " + (ms / 1000.0) + " ثانية"
+                                    + (r.fallbackModel ? " (بموديل بديل)" : "")
+                                    + " — رد: " + cut(r.text, 50));
                         } else {
                             testOut.setTextColor(Ui.color("#E5484D"));
                             testOut.setText(r.error);
