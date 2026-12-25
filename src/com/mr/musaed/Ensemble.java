@@ -33,6 +33,22 @@ public final class Ensemble {
         return ready(prefs).size() >= 2;
     }
 
+    /** الطلب محتاج مخرج (جدول/شيت/ملف/كود)؟ ساعتها الفريق يشتغل تلقائيًا. */
+    public static boolean isArtifactRequest(String q) {
+        if (q == null) return false;
+        if (AiClient.wantsTable(q)) return true;
+        String s = q.toLowerCase();
+        String[] kw = {"ملف", "تقرير", "قائمة", "كشف", "csv", "pdf", "وورد", "word", "docx",
+                "كود", "تطبيق", "صفحة", "مشروع", "برنامج", "سكربت", "python", "javascript", "html"};
+        for (String k : kw) if (s.contains(k)) return true;
+        return false;
+    }
+
+    /** عند مفتاح واحد: بنعمل مواصفات ← تنفيذ ← فحص بنفس المزود. */
+    public static boolean pipelineFor(String q) {
+        return isArtifactRequest(q);
+    }
+
     /** تعليمات تخلي الرد جاهز للتحويل لملف: جدول Markdown كامل أو بلوك كود. */
     public static String augment(String question) {
         if (AiClient.wantsTable(question)) {
@@ -49,10 +65,15 @@ public final class Ensemble {
         StringBuilder sb = new StringBuilder();
         sb.append("أنت المخطِّط في فريق من ثلاث خطوات (تخطيط ← تنفيذ ← مراجعة).\n");
         sb.append("طلب المستخدم: ").append(question).append("\n\n");
-        sb.append("اكتب خطة تنفيذ قصيرة جدًا (٥ سطر كحد أقصى) بالعربي:\n");
+        sb.append("اكتب مواصفات تنفيذ قصيرة جدًا (٦ سطر كحد أقصى) بالعربي، بصيغة المواصفات دي:\n");
+        sb.append("  الأعمدة: اسم١، اسم٢، اسم٣\n");
         sb.append("- لو الطلب جدول/شيت: اكتب أعمدة الجدول بالظبط (أسماء الأعمدة وترتيبها) وأي صفوف لازم تكون موجودة.\n");
         sb.append("- لو الطلب كود أو تطبيق: اكتب الملفات والدوال المطلوبة ونقطة البداية.\n");
         sb.append("- لو الطلب نص أو شرح: اكتب الأقسام الرئيسية بالترتيب.\n");
+        sb.append("- لو الجدول فيه عمود بيتحسب من أعمدة تانية (زي ساعات العمل = الانصراف - الحضور)، "
+                + "اكتب سطر لكل عمود محسوب بالشكل ده بالظبط:\n");
+        sb.append("  معادلة: اسم العمود = [اسم العمود الأول] - [اسم العمود التاني]\n");
+        sb.append("  (المعادلة بمراجع أسماء الأعمدة، وتقدر تستخدم + - * / والأقواس)\n");
         sb.append("ممنوع تكتب الإجابة نفسها. الخطة بس.");
         return sb.toString();
     }
@@ -67,6 +88,7 @@ public final class Ensemble {
         sb.append("- جدول/شيت: جدول Markdown كامل بس (عناوين + صفوف)، من غير نقاط أو شرح.\n");
         sb.append("- كود: كود كامل في بلوك ``` مع اسم اللغة، جاهز للنسخ والتشغيل.\n");
         sb.append("- نص: الإجابة النهائية كاملة، من غير تعليق على الخطة.\n");
+        sb.append("لو الجدول فيه أرقام ضيف صف إجمالي في آخر الجدول، أول خانة فيه كلمة «الإجمالي».\n");
         sb.append("لو فيه بيانات مش معروفة سيب الخانة فاضية، ومتخترعش أرقام أو أسماء.");
         return sb.toString();
     }
@@ -78,7 +100,13 @@ public final class Ensemble {
             sb.append("خطة الفريق:\n").append(plan.trim()).append("\n\n");
         }
         sb.append("المخرج اللي اتكتب:\n").append(draft).append("\n\n");
-        sb.append("مهمتك: راجع المخرج وصلّحه.\n");
+        sb.append("مهمتك: افحص المخرج على المواصفات وصلّحه قبل ما يتعرض للمستخدم.\n");
+        sb.append("تشيك ليست:\n");
+        sb.append("- كل الأعمدة اللي في المواصفات موجودة بنفس الاسم والترتيب؟\n");
+        sb.append("- الأعمدة المحسوبة اتحسبت صح في كل صف (والقيم أرقام مش كلام)؟\n");
+        sb.append("- فيه صف إجمالي في الآخر لو الجدول فيه أرقام؟\n");
+        sb.append("- التواريخ والأوقات والأرقام مكتوبة بشكل نضيف (YYYY-MM-DD / HH:MM / رقم)؟\n");
+        sb.append("- مفيش صفوف ناقصة ولا أعمدة فاضية زيادة؟\n");
         sb.append("- صحّح أي خطأ أو معلومة ناقصة، وكمّل أي جزء ناقص من الخطة.\n");
         sb.append("- حافظ على شكل المخرج: جدول Markdown كامل يفضل جدول، والكود يفضل كود كامل.\n");
         sb.append("- رجّع المخرج النهائي بس، من غير أي كلام عن المراجعة.");
@@ -90,8 +118,8 @@ public final class Ensemble {
         final Result out = new Result();
         final List<Providers.P> ps = ready(prefs);
 
-        // مزود واحد: الطريق العادي زي ما هو
-        if (ps.size() < 2) {
+        // مزود واحد + طلب عادي: الطريق العادي زي ما هو
+        if (ps.size() < 2 && !isArtifactRequest(question)) {
             AiClient.Reply r = AiClient.ask(prefs, question, cb);
             out.ok = r.ok;
             out.text = r.text;
@@ -103,7 +131,7 @@ public final class Ensemble {
 
         int timeout = Math.min(prefs.aiTimeoutSec(), 60);
         Providers.P planner = ps.get(0);
-        Providers.P producer = ps.get(1);
+        Providers.P producer = ps.size() >= 2 ? ps.get(1) : ps.get(0);
         Providers.P reviewer = ps.size() >= 3 ? ps.get(2) : ps.get(0);
 
         // ١) تخطيط

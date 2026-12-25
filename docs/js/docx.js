@@ -1,5 +1,6 @@
 import { zip } from './zip.js';
 import { tableCols } from './table.js';
+import { display } from './sheet.js';
 
 const esc = s => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -13,9 +14,10 @@ function para(text, bold) {
 }
 
 function rowXml(cells, header) {
-  let s = '<w:tr>';
+  let s = '<w:tr>' + (header ? '<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>' : '<w:trPr><w:cantSplit/></w:trPr>');
   for (const c of cells) {
-    s += '<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>'
+    const shade = header ? '<w:shd w:val="clear" w:color="auto" w:fill="E8EEFC"/>' : '';
+    s += '<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/>' + shade + '</w:tcPr>'
       + '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:rtl/>' + (header ? '<w:b/><w:bCs/>' : '') + '</w:rPr>'
       + '<w:t xml:space="preserve">' + esc(c) + '</w:t></w:r></w:p></w:tc>';
   }
@@ -32,7 +34,11 @@ function tableXml(t) {
   for (let i = 0; i < cols; i++) s += '<w:gridCol w:w="2000"/>';
   s += '</w:tblGrid>';
   s += rowXml(t.headers, true);
-  for (const r of t.rows) s += rowXml(r, false);
+  t.rows.forEach((r, i) => {
+    const out = [];
+    for (let c = 0; c < r.length; c++) out.push(display(t, i, c));
+    s += rowXml(out, false);
+  });
   return s + '</w:tbl>' + para('', false);
 }
 

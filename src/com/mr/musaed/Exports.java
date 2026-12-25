@@ -110,7 +110,12 @@ public final class Exports {
         bos.write(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
         StringBuilder sb = new StringBuilder();
         sb.append(csvRow(t.headers)).append("\r\n");
-        for (List<String> r : t.rows) sb.append(csvRow(r)).append("\r\n");
+        for (int i = 0; i < t.rows.size(); i++) {
+            List<String> r = t.rows.get(i);
+            List<String> out = new ArrayList<>();
+            for (int c = 0; c < r.size(); c++) out.add(Sheet.display(t, i, c));
+            sb.append(csvRow(out)).append("\r\n");
+        }
         bos.write(sb.toString().getBytes("UTF-8"));
         return bos.toByteArray();
     }
@@ -181,6 +186,140 @@ public final class Exports {
         doc.writeTo(bos);
         doc.close();
         return bos.toByteArray();
+    }
+
+
+    /** PDF لجدول: شبكة حقيقية بعناوين ملونة، من اليمين للشمال، مع تكرار العنوان في كل صفحة. */
+    public static byte[] pdfTableBytes(String title, TableParser.Table t) throws Exception {
+        PdfDocument doc = new PdfDocument();
+        int W = 595, H = 842, M = 28;
+        int cols = Math.max(1, t.cols());
+        float tableW = W - 2 * M;
+        float colW = tableW / cols;
+
+        Paint head = new Paint();
+        head.setAntiAlias(true);
+        head.setTextSize(9.5f);
+        head.setColor(Color.rgb(29, 41, 57));
+        head.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        Paint body = new Paint();
+        body.setAntiAlias(true);
+        body.setTextSize(9.5f);
+        body.setColor(Color.rgb(52, 64, 84));
+        Paint totalPaint = new Paint(body);
+        totalPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        totalPaint.setColor(Color.rgb(16, 24, 40));
+        Paint grid = new Paint();
+        grid.setColor(Color.rgb(199, 206, 219));
+        grid.setStrokeWidth(0.6f);
+        Paint fillHead = new Paint();
+        fillHead.setColor(Color.rgb(232, 238, 252));
+        Paint fillTotal = new Paint();
+        fillTotal.setColor(Color.rgb(242, 244, 247));
+        Paint titlePaint = new Paint();
+        titlePaint.setAntiAlias(true);
+        titlePaint.setTextSize(14f);
+        titlePaint.setColor(Color.rgb(16, 24, 40));
+        titlePaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        titlePaint.setTextAlign(Paint.Align.RIGHT);
+
+        int pageNo = 1;
+        PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(W, H, pageNo).create();
+        PdfDocument.Page pg = doc.startPage(info);
+        Canvas cv = pg.getCanvas();
+        cv.drawColor(Color.WHITE);
+        float y = M + 12;
+        if (title != null && !title.trim().isEmpty()) {
+            cv.drawText(title, W - M, y, titlePaint);
+            y += 20;
+        }
+
+        float[] widths = new float[cols];
+        for (int c = 0; c < cols; c++) widths[c] = colW;
+
+        // صف العناوين
+        List<List<String>> headLines = new ArrayList<>();
+        float headH = 0;
+        for (int c = 0; c < cols; c++) {
+            String h = c < t.headers.size() && t.headers.get(c) != null ? t.headers.get(c) : "";
+            List<String> lines = wrap(h, head, widths[c] - 8);
+            headLines.add(lines);
+            headH = Math.max(headH, lines.size() * 12f + 8);
+        }
+
+        for (int i = 0; i < t.rows.size(); i++) {
+            List<String> row = t.rows.get(i);
+            boolean totals = i == t.totalsRow;
+            Paint p = totals ? totalPaint : body;
+            List<List<String>> cellLines = new ArrayList<>();
+            float rowH = 0;
+            for (int c = 0; c < cols; c++) {
+                String v = c < row.size() ? Sheet.display(t, i, c) : "";
+                List<String> lines = wrap(v, p, widths[c] - 8);
+                cellLines.add(lines);
+                rowH = Math.max(rowH, lines.size() * 12f + 8);
+            }
+            if (y + rowH > H - M) {
+                doc.finishPage(pg);
+                pageNo++;
+                info = new PdfDocument.PageInfo.Builder(W, H, pageNo).create();
+                pg = doc.startPage(info);
+                cv = pg.getCanvas();
+                cv.drawColor(Color.WHITE);
+                y = M + 12;
+                y = drawHeadRow(cv, t, cols, widths, headLines, headH, y, W, M, fillHead, grid, head);
+            }
+            if (y == M + 12) {
+                y = drawHeadRow(cv, t, cols, widths, headLines, headH, y, W, M, fillHead, grid, head);
+            }
+            // خلفية صف الإجمالي
+            if (totals) {
+                float left = W - M - tableW;
+                cv.drawRect(left, y, W - M, y + rowH, fillTotal);
+            }
+            for (int c = 0; c < cols; c++) {
+                float right = W - M - c * colW;
+                float left = right - colW;
+                List<String> lines = cellLines.get(c);
+                float ty = y + 12;
+                for (String line : lines) {
+                    cv.drawText(line, right - 4, ty, p);
+                    ty += 12f;
+                }
+                cv.drawLine(left, y, left, y + rowH, grid);
+                cv.drawLine(right, y, right, y + rowH, grid);
+            }
+            cv.drawLine(W - M - tableW, y, W - M, y, grid);
+            y += rowH;
+            cv.drawLine(W - M - tableW, y, W - M, y, grid);
+        }
+        doc.finishPage(pg);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        doc.writeTo(bos);
+        doc.close();
+        return bos.toByteArray();
+    }
+
+    private static float drawHeadRow(Canvas cv, TableParser.Table t, int cols, float[] widths,
+                                     List<List<String>> headLines, float headH, float y,
+                                     int W, int M, Paint fillHead, Paint grid, Paint head) {
+        float tableW = W - 2 * M;
+        float colW = tableW / cols;
+        cv.drawRect(W - M - tableW, y, W - M, y + headH, fillHead);
+        for (int c = 0; c < cols; c++) {
+            float right = W - M - c * colW;
+            float left = right - colW;
+            float ty = y + 12;
+            for (String line : headLines.get(c)) {
+                cv.drawText(line, right - 4, ty, head);
+                ty += 12f;
+            }
+            cv.drawLine(left, y, left, y + headH, grid);
+            cv.drawLine(right, y, right, y + headH, grid);
+        }
+        cv.drawLine(W - M - tableW, y, W - M, y, grid);
+        cv.drawLine(W - M - tableW, y + headH, W - M, y + headH, grid);
+        return y + headH;
     }
 
     private static List<String> wrap(String text, Paint paint, float maxWidth) {

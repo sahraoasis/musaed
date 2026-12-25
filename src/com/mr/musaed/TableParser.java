@@ -8,6 +8,10 @@ public final class TableParser {
 
     public static class Table {
         public String source = "markdown";
+        /** أعمدة محسوبة بمعادلات Excel (بتتحدد من خطة وضع الفريق أو من الخلايا نفسها). */
+        public java.util.List<Sheet.Spec> formulas = new java.util.ArrayList<>();
+        /** رقم صف الإجمالي جوه rows، أو -1. */
+        public int totalsRow = -1;
         public List<String> headers = new ArrayList<>();
         public List<List<String>> rows = new ArrayList<>();
 

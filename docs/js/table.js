@@ -1,3 +1,4 @@
+import { display } from './sheet.js';
 // كشف الجداول في ردود الذكاء الاصطناعي (Markdown أو CSV)
 export function detectTable(text) {
   if (!text) return null;
@@ -87,13 +88,20 @@ export function tableCols(t) {
   return n;
 }
 
+const csvEsc = v => {
+  const s = v == null ? '' : String(v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+
+/** CSV بقيم محسوبة (المعادلات تتحول لأرقام) + BOM عشان الإكسل يفتح العربي صح. */
 export function tableCsv(t) {
-  const esc = v => {
-    const s = v == null ? '' : String(v);
-    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  };
-  const lines = [t.headers.map(esc).join(',')];
-  for (const r of t.rows) lines.push(r.map(esc).join(','));
+  const lines = [];
+  if (t.headers && t.headers.length) lines.push(t.headers.map(csvEsc).join(','));
+  t.rows.forEach((r, i) => {
+    const out = [];
+    for (let c = 0; c < r.length; c++) out.push(csvEsc(display(t, i, c)));
+    lines.push(out.join(','));
+  });
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 

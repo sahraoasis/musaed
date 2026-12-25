@@ -1,5 +1,5 @@
 import { PROVIDERS, byId, ask } from './providers.js';
-import { runEnsemble, ensembleAvailable, readyProviders } from './ensemble.js';
+import { runEnsemble, ensembleAvailable, readyProviders, isArtifactRequest } from './ensemble.js';
 import { runCommand } from './commands.js';
 import { detectTable, detectOrBuild, tableCsv } from './table.js';
 import { buildXlsx } from './xlsx.js';
@@ -194,11 +194,11 @@ async function send(text) {
     const p = byId(state.defaultProvider);
     const key = (state.keys[p.id] || '').trim();
     if (!key) { finish(q, 'مفيش مفتاح لـ ' + p.label + '. افتح الإعدادات وحط المفتاح.', null); return; }
-    const useEns = state.ensemble && ensembleAvailable(state);
+    const useEns = ensembleAvailable(state) && (state.ensemble || isArtifactRequest(q));
     if (useEns) {
-      setStatus('الفريق شغال: تخطيط ← تنفيذ ← مراجعة');
+      setStatus('الفريق شغال: مواصفات ← تنفيذ ← فحص');
       const r = await runEnsemble(state, q, setStatus);
-      if (r.ok) finish(q, r.text, r.merged ? 'فريق: ' + r.used.join(' + ') + ' — تخطيط ← تنفيذ ← مراجعة' : null);
+      if (r.ok) { lastPlan = r.plan || ''; finish(q, r.text, r.merged ? 'فريق: ' + r.used.join(' + ') + ' — مواصفات ← تنفيذ ← فحص' : null); }
       else finish(q, r.error, null);
     } else {
       setStatus('بيفكر…');
@@ -292,13 +292,15 @@ function stamp() {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
 }
 
+let lastPlan = '';
+
 function openSaveMenu() {
   const text = el.reply.textContent || '';
   if (!text.trim()) { toast('مفيش رد'); return; }
   const found = detectTable(text);
   const table = found || detectOrBuild(text);
   const items = [];
-  items.push(['Excel (xlsx)', () => saveAs(buildXlsx(table), `musaed-table-${stamp()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')]);
+  items.push(['Excel (xlsx)', () => saveAs(buildXlsx(table, lastPlan), `musaed-table-${stamp()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')]);
   items.push(['CSV', () => saveAs(new TextEncoder().encode(tableCsv(table)), `musaed-table-${stamp()}.csv`, 'text/csv')]);
   items.push(['Word (docx)', () => saveAs(buildDocx('مساعدي', text, table), `musaed-doc-${stamp()}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')]);
   items.push(['PDF (طباعة → حفظ كـPDF)', () => printText(text)]);

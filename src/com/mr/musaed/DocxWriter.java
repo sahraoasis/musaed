@@ -97,7 +97,12 @@ public final class DocxWriter {
         for (int i = 0; i < cols; i++) sb.append("<w:gridCol w:w=\"2000\"/>");
         sb.append("</w:tblGrid>");
         sb.append(row(t.headers, true));
-        for (List<String> r : t.rows) sb.append(row(r, false));
+        for (int i = 0; i < t.rows.size(); i++) {
+            List<String> r = t.rows.get(i);
+            List<String> out = new java.util.ArrayList<>();
+            for (int c = 0; c < r.size(); c++) out.add(Sheet.display(t, i, c));
+            sb.append(row(out, false));
+        }
         sb.append("</w:tbl>");
         sb.append(para("", false));
         return sb.toString();

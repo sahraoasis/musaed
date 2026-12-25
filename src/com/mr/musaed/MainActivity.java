@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     private LinearLayout updateBar;
     private TextView tvMerged;
     private TableParser.Table quickTable;
+    private String lastPlan = "";
     private TextView btnMode;
     private Runnable pendingSave = null;
     private ScrollView scroller;
@@ -436,8 +437,10 @@ public class MainActivity extends Activity {
                 finish(q, "مفيش نت على الجهاز — شغّل الواي فاي أو البيانات وجرب تاني.");
                 return;
             }
-            final boolean useEnsemble = prefs.ensembleOn() && Ensemble.available(prefs);
-            setStatus(useEnsemble ? "الفريق شغال: تخطيط ← تنفيذ ← مراجعة" : "بيفكر…");
+            final boolean artifactReq = Ensemble.isArtifactRequest(q);
+            final boolean useEnsemble = (prefs.ensembleOn() && Ensemble.available(prefs))
+                    || (artifactReq && Ensemble.available(prefs));
+            setStatus(useEnsemble ? "الفريق شغال: مواصفات ← تنفيذ ← فحص" : "بيفكر…");
             aiStart = System.currentTimeMillis();
             ui.removeCallbacks(aiTicker);
             ui.postDelayed(aiTicker, 5000);
@@ -449,6 +452,7 @@ public class MainActivity extends Activity {
                     final Ensemble.Result er = Ensemble.run(prefs, q, cb);
                     ui.post(() -> {
                         if (er.ok) {
+                            lastPlan = er.plan == null ? "" : er.plan;
                             String note = er.merged ? ("فريق: " + joinLabels(er.used) + " — تخطيط ← تنفيذ ← مراجعة") : null;
                             finish(q, er.text, note);
                         } else {
@@ -549,6 +553,7 @@ public class MainActivity extends Activity {
     private Out buildExport(String choice, String text, TableParser.Table table) throws Exception {
         Out o = new Out();
         TableParser.Table t = table != null ? table : TableParser.fromText(text);
+        Sheet.apply(t, lastPlan);
         if (choice.startsWith("Excel")) {
             o.name = Exports.safeName("musaed-table", "xlsx");
             o.mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -564,7 +569,10 @@ public class MainActivity extends Activity {
         } else if (choice.equals("PDF")) {
             o.name = Exports.safeName("musaed-doc", "pdf");
             o.mime = "application/pdf";
-            o.data = Exports.pdfBytes("مساعدي", text);
+            TableParser.Table real = TableParser.detect(text);
+            o.data = real != null
+                    ? Exports.pdfTableBytes("مساعدي", real)
+                    : Exports.pdfBytes("مساعدي", text);
         } else {
             o.name = Exports.safeName("musaed-doc", "txt");
             o.mime = "text/plain";
