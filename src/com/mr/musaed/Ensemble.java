@@ -12,6 +12,7 @@ public final class Ensemble {
         public String error = "";
         public boolean merged;
         public String plan = "";
+        public String teamLine = "";
         public List<String> used = new ArrayList<>();
         public long tookMs;
     }
@@ -160,10 +161,9 @@ public final class Ensemble {
         }
 
         int timeout = Math.min(prefs.aiTimeoutSec(), 60);
-        Providers.P planner = ps.get(0);
-        Providers.P producer = ps.size() >= 2 ? ps.get(1) : ps.get(0);
-        Providers.P reviewer = ps.size() >= 3 ? ps.get(2) : ps.get(0);
         java.util.Set<String> dead = new java.util.HashSet<>();
+        // الأدوار بتتوزّع على مزودين مختلفين قد الإمكان، وبنعرف مين عمل إيه فعلًا
+        Providers.P planner = ps.get(0);
 
         // ١) مواصفات
         Step planStep = step(prefs, ps, dead, planner, planPrompt(question), timeout, cb, "بيخطط");
@@ -172,11 +172,14 @@ public final class Ensemble {
         out.plan = planText;
         if (planStep.p != null && planStep.r != null && planStep.r.ok) out.used.add(planStep.p.label);
 
-        // ٢) تنفيذ
+        Providers.P planWho = planStep.p != null ? planStep.p : planner;
+
+        // ٢) تنفيذ — مزود تاني غير اللي خطط لو متاح
+        Providers.P producer = pickOther(ps, planWho, dead);
         Step draftStep = step(prefs, ps, dead, producer, producePrompt(question, planText), timeout, cb, "بيكتب المخرج");
         if (draftStep.r == null || !draftStep.r.ok) {
             // كل المزودين وقعوا في التنفيذ: نجرب الطريق المباشر على أول واحد لسه فيه أمل
-            draftStep = step(prefs, ps, dead, planner, augment(question), timeout, cb, "بيكتب المخرج");
+            draftStep = step(prefs, ps, dead, pickOther(ps, planWho, dead), augment(question), timeout, cb, "بيكتب المخرج");
         }
         if (draftStep.r == null || !draftStep.r.ok) {
             out.error = draftStep.r != null && draftStep.r.error != null && !draftStep.r.error.isEmpty()
@@ -185,8 +188,10 @@ public final class Ensemble {
             return out;
         }
         out.used.add(draftStep.p.label);
+        Providers.P draftWho = draftStep.p;
 
-        // ٣) فحص وتصحيح
+        // ٣) فحص وتصحيح — مزود تالت غير اللي كتب، ولو مفيش، غير اللي كتب لو متاح
+        Providers.P reviewer = pickOther(ps, draftWho, dead);
         Step reviewStep = step(prefs, ps, dead, reviewer,
                 reviewPrompt(question, planText, draftStep.r.text), timeout, cb, "بيراجع ويصحّح");
         out.ok = true;
@@ -197,7 +202,22 @@ public final class Ensemble {
         } else {
             out.text = draftStep.r.text;
         }
+        StringBuilder tl = new StringBuilder();
+        tl.append("مواصفات: ").append(planWho.label);
+        tl.append(" · تنفيذ: ").append(draftWho.label);
+        if (out.merged && reviewStep.p != null) tl.append(" · فحص: ").append(reviewStep.p.label);
+        out.teamLine = tl.toString();
         out.tookMs = System.currentTimeMillis() - t0;
         return out;
+    }
+
+    /** أول مزود مختلف عن المستبعد ولسه شغال. */
+    private static Providers.P pickOther(List<Providers.P> ps, Providers.P avoid, java.util.Set<String> dead) {
+        for (Providers.P p : ps) {
+            if (avoid != null && p.id.equals(avoid.id)) continue;
+            if (dead.contains(p.id)) continue;
+            return p;
+        }
+        return avoid != null ? avoid : ps.get(0);
     }
 }

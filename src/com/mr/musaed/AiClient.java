@@ -16,6 +16,7 @@ public final class AiClient {
         public String error = "";
         public boolean retryable;
         public boolean retried;
+        public String detail = "";
         public boolean fallbackModel;
         public int httpCode;
         public String modelUsed = "";
@@ -349,6 +350,7 @@ public final class AiClient {
             if (text == null) {
                 String msg = extractError(j);
                 if (msg != null) {
+                    out.detail = msg;
                     out.error = mapError(res.code, msg, p);
                     out.retryable = res.code >= 500;
                     return out;

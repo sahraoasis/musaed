@@ -106,33 +106,44 @@ export async function runEnsemble(state, question, onStage) {
     return { ok: r.ok, text: r.text, error: r.error, merged: false, plan: '', used: r.ok ? [p.label] : [], tookMs: Date.now() - t0 };
   }
 
-  const planner = ps[0];
-  const producer = ps.length >= 2 ? ps[1] : ps[0];
-  const reviewer = ps.length >= 3 ? ps[2] : ps[0];
+  const pickOther = avoid => {
+    for (const p of ps) {
+      if (avoid && p.id === avoid.id) continue;
+      if (dead.has(p.id)) continue;
+      return p;
+    }
+    return avoid || ps[0];
+  };
   const used = [];
   const dead = new Set();
 
+  const planner = ps[0];
   const planStep = await step(state, ps, dead, planner, planPrompt(question), timeoutSec, onStage, 'بيخطط');
   const planText = planStep && planStep.r.ok ? planStep.r.text.trim().slice(0, 1500) : '';
   if (planStep && planStep.r.ok) used.push(planStep.p.label);
+  const planWho = planStep && planStep.p ? planStep.p : planner;
 
-  let draftStep = await step(state, ps, dead, producer, producePrompt(question, planText), timeoutSec, onStage, 'بيكتب المخرج');
+  let draftStep = await step(state, ps, dead, pickOther(planWho), producePrompt(question, planText), timeoutSec, onStage, 'بيكتب المخرج');
   if (!draftStep || !draftStep.r.ok) {
-    draftStep = await step(state, ps, dead, planner, augment(question), timeoutSec, onStage, 'بيكتب المخرج');
+    draftStep = await step(state, ps, dead, pickOther(planWho), augment(question), timeoutSec, onStage, 'بيكتب المخرج');
   }
   if (!draftStep || !draftStep.r.ok) {
     return { ok: false, text: '', error: (draftStep && draftStep.r.error) || 'كل المزودين رجعوا خطأ — جرب تاني بعد شوية.', merged: false, plan: planText, used, tookMs: Date.now() - t0 };
   }
   used.push(draftStep.p.label);
+  const draftWho = draftStep.p;
 
-  const reviewStep = await step(state, ps, dead, reviewer, reviewPrompt(question, planText, draftStep.r.text), timeoutSec, onStage, 'بيراجع ويصحّح');
+  const reviewStep = await step(state, ps, dead, pickOther(draftWho), reviewPrompt(question, planText, draftStep.r.text), timeoutSec, onStage, 'بيراجع ويصحّح');
   const merged = !!(reviewStep && reviewStep.r.ok && reviewStep.r.text.trim().length > 20);
   if (merged && !used.includes(reviewStep.p.label)) used.push(reviewStep.p.label);
+  const teamLine = 'مواصفات: ' + planWho.label + ' · تنفيذ: ' + draftWho.label
+    + (merged && reviewStep.p ? ' · فحص: ' + reviewStep.p.label : '');
   return {
     ok: true,
     text: merged ? reviewStep.r.text : draftStep.r.text,
     merged,
     plan: planText,
+    teamLine,
     used,
     tookMs: Date.now() - t0
   };

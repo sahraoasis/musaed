@@ -74,9 +74,52 @@ function updateChrome() {
   el.mode.classList.toggle('on', on);
 }
 
+/** يحوّل الرد لـHTML: جدول ماركداون يبقى جدول حقيقي RTL، والكود في pre، والباقي فقرات. */
+function renderRich(text) {
+  const lines = String(text || '').split('\n');
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    // جدول ماركداون
+    if (line.trim().includes('|') && i + 1 < lines.length && /^[\s|:-]+$/.test(lines[i + 1].trim()) && lines[i + 1].includes('-')) {
+      const head = line.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim());
+      const rows = [];
+      let j = i + 2;
+      while (j < lines.length && lines[j].includes('|') && lines[j].trim()) {
+        rows.push(lines[j].trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim()));
+        j++;
+      }
+      const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      out.push('<table class="md-table"><thead><tr>' + head.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>'
+        + rows.map(r => '<tr>' + r.map(c => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>');
+      i = j;
+      continue;
+    }
+    // بلوك كود
+    if (line.trim().startsWith('```')) {
+      const buf = [];
+      let j = i + 1;
+      while (j < lines.length && !lines[j].trim().startsWith('```')) { buf.push(lines[j]); j++; }
+      out.push('<pre class="md-code">' + buf.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>');
+      i = j + 1;
+      continue;
+    }
+    if (!line.trim()) { i++; continue; }
+    const esc = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>');
+    out.push('<p>' + esc + '</p>');
+    i++;
+  }
+  return out.join('');
+}
+
+let lastReplyText = '';
+
 function showReply(text, note) {
+  lastReplyText = text;
   el.card.classList.remove('hidden');
-  el.reply.textContent = text;
+  el.reply.innerHTML = renderRich(text);
   if (note) { el.merged.textContent = note; el.merged.classList.remove('hidden'); }
   else el.merged.classList.add('hidden');
   const hasCode = extractBlocks(text).length > 0;
@@ -199,7 +242,7 @@ async function send(text) {
     if (useEns) {
       setStatus('الفريق شغال: مواصفات ← تنفيذ ← فحص');
       const r = await runEnsemble(state, q, setStatus);
-      if (r.ok) { lastPlan = r.plan || ''; finish(q, r.text, r.merged ? 'فريق: ' + r.used.join(' + ') + ' — مواصفات ← تنفيذ ← فحص' : null); }
+      if (r.ok) { lastPlan = r.plan || ''; finish(q, r.text, r.merged ? (r.teamLine || 'فريق: ' + r.used.join(' + ')) : null); }
       else finish(q, r.error, null);
     } else {
       setStatus('بيفكر…');
@@ -296,7 +339,7 @@ function stamp() {
 let lastPlan = '';
 
 function openSaveMenu() {
-  const text = el.reply.textContent || '';
+  const text = lastReplyText || '';
   if (!text.trim()) { toast('مفيش رد'); return; }
   const found = detectTable(text);
   const table = found || detectOrBuild(text);
@@ -346,14 +389,14 @@ function printText(text) {
 }
 
 function saveCode() {
-  const text = el.reply.textContent || '';
+  const text = lastReplyText || '';
   const b = bestBlock(text);
   if (!b) { toast('مفيش كود في الرد'); return; }
   saveAs(new TextEncoder().encode(b.code), `musaed-code-${stamp()}.${b.ext}`, 'text/plain');
 }
 
 function exportProject() {
-  const text = el.reply.textContent || '';
+  const text = lastReplyText || '';
   if (!extractBlocks(text).length) { toast('مفيش كود في الرد ده'); return; }
   const p = buildProject(text);
   saveAs(p.bytes, `musaed-project-${stamp()}.zip`, 'application/zip');
@@ -444,10 +487,10 @@ el.mode.onclick = () => {
   toast(state.ensemble ? 'وضع الفريق شغال (تخطيط ← تنفيذ ← مراجعة)' : 'وضع سريع (مزود واحد)');
 };
 $('btnCopy').onclick = async () => {
-  try { await navigator.clipboard.writeText(el.reply.textContent || ''); toast('اتنسخ'); }
+  try { await navigator.clipboard.writeText(lastReplyText || ''); toast('اتنسخ'); }
   catch (e) { toast('مش قادر أنسخ'); }
 };
-$('btnSpeak').onclick = () => { stopSpeaking(); speak(el.reply.textContent || ''); };
+$('btnSpeak').onclick = () => { stopSpeaking(); speak(lastReplyText || ''); };
 $('btnSaveFile').onclick = openSaveMenu;
 $('btnSaveCode').onclick = saveCode;
 $('btnProject').onclick = exportProject;

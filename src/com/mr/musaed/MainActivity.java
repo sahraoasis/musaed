@@ -9,7 +9,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.graphics.Typeface;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -43,6 +46,7 @@ public class MainActivity extends Activity {
     private TextView tvMerged;
     private TableParser.Table quickTable;
     private String lastPlan = "";
+    private LinearLayout replyTable;
     private TextView btnMode;
     private Runnable pendingSave = null;
     private ScrollView scroller;
@@ -79,6 +83,7 @@ public class MainActivity extends Activity {
         tvReply = findViewById(R.id.tvReply);
         tvProvider = findViewById(R.id.tvProvider);
         cardReply = findViewById(R.id.cardReply);
+        replyTable = findViewById(R.id.replyTable);
         historyBox = findViewById(R.id.historyBox);
         chipsBox = findViewById(R.id.chipsBox);
         updateBar = findViewById(R.id.updateBar);
@@ -642,7 +647,7 @@ public class MainActivity extends Activity {
 
     private void showReply(String text) {
         cardReply.setVisibility(View.VISIBLE);
-        tvReply.setText(text);
+        renderReply(text);
         boolean hasCode = !CodeBlocks.extract(text).isEmpty();
         quickTable = TableParser.detect(text);
         TextView saveBtn = findViewById(R.id.btnSaveFile);
@@ -652,6 +657,96 @@ public class MainActivity extends Activity {
         if (scroller != null) {
             scroller.post(() -> scroller.smoothScrollTo(0, cardReply.getTop()));
         }
+    }
+
+    /** يعرض الرد: النص عادي، والجدول بيتحول لجدول حقيقي من اليمين للشمال. */
+    private void renderReply(String text) {
+        if (replyTable != null) replyTable.removeAllViews();
+        TableParser.Table t = TableParser.detect(text);
+        int[] range = t != null ? TableParser.range(text) : null;
+        if (t == null || range == null) {
+            tvReply.setText(text);
+            tvReply.setVisibility(View.VISIBLE);
+            return;
+        }
+        String[] lines = text.split("\n", -1);
+        StringBuilder before = new StringBuilder();
+        for (int i = 0; i < range[0]; i++) before.append(lines[i]).append('\n');
+        StringBuilder after = new StringBuilder();
+        for (int i = range[1]; i < lines.length; i++) after.append(lines[i]).append('\n');
+        String pre = before.toString().trim();
+        if (pre.isEmpty()) {
+            tvReply.setVisibility(View.GONE);
+        } else {
+            tvReply.setVisibility(View.VISIBLE);
+            tvReply.setText(pre);
+        }
+        if (replyTable != null) {
+            replyTable.addView(buildTable(t));
+            String post = after.toString().trim();
+            if (!post.isEmpty()) {
+                TextView tail = new TextView(this);
+                tail.setText(post);
+                tail.setTextSize(14.5f);
+                tail.setTextColor(Ui.color("#344054"));
+                tail.setPadding(0, Ui.dp(this, 10), 0, 0);
+                replyTable.addView(tail);
+            }
+        }
+    }
+
+    /** جدول بسيط: صف عنوان ملون + صفوف بحدود، RTL، وعدد صفوف محدود عشان الأداء. */
+    private View buildTable(TableParser.Table t) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setBackground(Ui.roundStroke(0xFFFFFFFF, 12f, 0xFFD6DEEB, this));
+        int cols = Math.max(1, t.cols());
+        int maxRows = Math.min(t.totalRows(), 40);
+
+        box.addView(tableRow(t.headers, cols, true));
+        for (int r = 0; r < maxRows; r++) {
+            List<String> row = new ArrayList<>();
+            for (int c = 0; c < cols; c++) row.add(t.cell(r, c));
+            box.addView(tableRow(row, cols, false));
+        }
+        if (t.totalRows() > maxRows) {
+            TextView more = new TextView(this);
+            more.setText("… و" + (t.totalRows() - maxRows) + " صف كمان في الملف");
+            more.setTextSize(11f);
+            more.setTextColor(Ui.color("#667085"));
+            more.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
+            box.addView(more);
+        }
+        return box;
+    }
+
+    private View tableRow(List<String> cells, int cols, boolean header) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        for (int c = 0; c < cols; c++) {
+            TextView cell = new TextView(this);
+            cell.setText(c < cells.size() && cells.get(c) != null ? cells.get(c) : "");
+            cell.setTextSize(header ? 11.5f : 11f);
+            cell.setTextColor(Ui.color(header ? "#1D2939" : "#344054"));
+            if (header) cell.setTypeface(Typeface.DEFAULT_BOLD);
+            cell.setGravity(Gravity.CENTER);
+            cell.setPadding(Ui.dp(this, 4), Ui.dp(this, 7), Ui.dp(this, 4), Ui.dp(this, 7));
+            cell.setBackgroundColor(header ? 0xFFE8EEFC : 0xFFFFFFFF);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            cell.setLayoutParams(lp);
+            row.addView(cell);
+        }
+        View divider = new View(this);
+        divider.setBackgroundColor(0xFFD6DEEB);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.addView(row);
+        wrap.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(this, 0.6f))));
+        return wrap;
     }
 
     @SuppressWarnings("deprecation")

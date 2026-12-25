@@ -64,7 +64,13 @@ h1{font-size:22px;margin:0;font-weight:800;letter-spacing:-.2px}
 }
 .mini:hover{background:#dbe6fb}
 .merged{font-size:11.5px;color:var(--accent);margin:8px 0 0}
-.reply-text{white-space:pre-wrap;word-break:break-word;margin-top:10px;font-size:15px}
+.reply-text{margin-top:10px;font-size:15px;line-height:1.7}
+.reply-text p{margin:0 0 8px}
+.md-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px;direction:rtl}
+.md-table th{background:#E8EEFC;color:#1D2939;font-weight:700}
+.md-table th,.md-table td{border:1px solid #D6DEEB;padding:6px 8px;text-align:center}
+.md-table tbody tr:nth-child(even) td{background:#F7F9FD}
+.md-code{background:#0F172A;color:#E2E8F0;padding:10px;border-radius:10px;overflow:auto;font-size:12px;direction:ltr;text-align:left}
 .reply-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .history{margin-top:22px}
 .history-head{display:flex;align-items:center;justify-content:space-between}

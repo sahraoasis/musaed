@@ -137,6 +137,19 @@ public final class TableParser {
         return out.size() >= 2 ? out : null;
     }
 
+    /** حدود الجدول في النص: [أول سطر, آخر سطر + 1] أو null. */
+    public static int[] range(String text) {
+        if (text == null) return null;
+        String[] lines = text.split("\n", -1);
+        for (int i = 0; i + 1 < lines.length; i++) {
+            if (!isTableRow(lines[i]) || !isSeparator(lines[i + 1])) continue;
+            int j = i + 2;
+            while (j < lines.length && isTableRow(lines[j]) && !isSeparator(lines[j])) j++;
+            return new int[]{i, j};
+        }
+        return null;
+    }
+
     /** يبني جدول من أي رد: نقاط، «عنوان: قيمة»، أو سطور عادية. عشان زر Excel يشتغل دايمًا. */
     public static Table fromText(String text) {
         Table t = new Table();

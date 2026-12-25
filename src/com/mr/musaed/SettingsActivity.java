@@ -270,7 +270,9 @@ public class SettingsActivity extends Activity {
                                     + " — رد: " + cut(r.text, 50));
                         } else {
                             testOut.setTextColor(Ui.color("#E5484D"));
-                            testOut.setText(r.error);
+                            String code = r.httpCode > 0 ? ("HTTP " + r.httpCode + " — ") : "";
+                            String raw = r.detail == null || r.detail.isEmpty() ? "" : ("\n" + r.detail);
+                            testOut.setText(code + r.error + raw);
                         }
                     });
                 });
