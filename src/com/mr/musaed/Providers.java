@@ -23,7 +23,7 @@ public final class Providers {
 
     public static final P[] ALL = new P[]{
             new P("gemini", "Gemini (Google)", "https://generativelanguage.googleapis.com/v1beta/models/",
-                    "gemini-flash-latest", "https://aistudio.google.com/apikey", true),
+                    "gemini-3.5-flash-lite", "https://aistudio.google.com/apikey", true),
             new P("groq", "Groq", "https://api.groq.com/openai/v1",
                     "llama-3.3-70b-versatile", "https://console.groq.com/keys", false),
             new P("openrouter", "OpenRouter", "https://openrouter.ai/api/v1",

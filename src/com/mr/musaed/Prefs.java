@@ -92,4 +92,27 @@ public class Prefs {
     public void clearUpdate() {
         sp.edit().remove("upd_tag").remove("upd_url").apply();
     }
+
+    public int aiTimeoutSec() {
+        int v = sp.getInt("ai_timeout", 120);
+        if (v < 30) v = 30;
+        if (v > 300) v = 300;
+        return v;
+    }
+
+    public void setAiTimeoutSec(int sec) {
+        if (sec < 30) sec = 30;
+        if (sec > 300) sec = 300;
+        sp.edit().putInt("ai_timeout", sec).apply();
+    }
+
+    /** ترحيل مرة واحدة: يرجّع موديل جيميني الافتراضي القديم للافتراضي الجديد الأسرع. */
+    public void migrateDefaults() {
+        if (sp.getBoolean("mig_102", false)) return;
+        String m = sp.getString("model_gemini", "");
+        if ("gemini-flash-latest".equals(m) || "gemini-2.5-flash".equals(m)) {
+            sp.edit().putString("model_gemini", "").apply();
+        }
+        sp.edit().putBoolean("mig_102", true).apply();
+    }
 }

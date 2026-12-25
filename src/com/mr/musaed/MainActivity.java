@@ -43,6 +43,17 @@ public class MainActivity extends Activity {
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String pendingCommand = null;
+    private long aiStart = 0;
+
+    private final Runnable aiTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (aiStart == 0) return;
+            long sec = (System.currentTimeMillis() - aiStart) / 1000;
+            setStatus("لسه مستني الرد… " + sec + " ثانية");
+            ui.postDelayed(this, 5000);
+        }
+    };
     private boolean listening = false;
 
     @Override
@@ -50,6 +61,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         prefs = new Prefs(this);
+        prefs.migrateDefaults();
         tts = new Tts(this);
 
         et = findViewById(R.id.etCommand);
@@ -201,6 +213,8 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         try {
+            aiStart = 0;
+            ui.removeCallbacks(aiTicker);
             tts.shutdown();
             speech.destroy();
             pool.shutdownNow();
@@ -351,7 +365,14 @@ public class MainActivity extends Activity {
             return;
         }
         if (out.kind == Commands.KIND_AI) {
+            if (!online()) {
+                finish(q, "مفيش نت على الجهاز — شغّل الواي فاي أو البيانات وجرب تاني.");
+                return;
+            }
             setStatus("بيفكر…");
+            aiStart = System.currentTimeMillis();
+            ui.removeCallbacks(aiTicker);
+            ui.postDelayed(aiTicker, 5000);
             pool.execute(() -> {
                 AiClient.Reply r = AiClient.ask(prefs, q);
                 ui.post(() -> finish(q, r.ok ? r.text : r.error));
@@ -362,6 +383,8 @@ public class MainActivity extends Activity {
     }
 
     private void finish(String q, String reply) {
+        aiStart = 0;
+        ui.removeCallbacks(aiTicker);
         showReply(reply);
         setStatus("اضغط واتكلم");
         History.add(this, q, reply);
@@ -374,6 +397,19 @@ public class MainActivity extends Activity {
         tvReply.setText(text);
         if (scroller != null) {
             scroller.post(() -> scroller.smoothScrollTo(0, cardReply.getTop()));
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean online() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected();
+        } catch (Exception e) {
+            return true;
         }
     }
 

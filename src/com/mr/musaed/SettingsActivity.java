@@ -55,6 +55,7 @@ public class SettingsActivity extends Activity {
         setContentView(root);
 
         buildProviders();
+        buildNetwork();
         buildWeather();
         buildVoice();
         buildWeb();
@@ -287,6 +288,38 @@ public class SettingsActivity extends Activity {
         if (s == null) return "";
         s = s.replace('\n', ' ').trim();
         return s.length() <= n ? s : s.substring(0, n) + "…";
+    }
+
+    private void buildNetwork() {
+        section("الشبكة والمهل",
+                "مهلة انتظار الرد من المزود. الافتراضي ١٢٠ ثانية، والحد الأدنى ٣٠ والأقصى ٣٠٠.");
+        LinearLayout c = card();
+        final EditText t = field("مهلة الرد بالثواني", String.valueOf(prefs.aiTimeoutSec()), false);
+        t.setInputType(InputType.TYPE_CLASS_NUMBER);
+        c.addView(t);
+        TextView save = button("حفظ المهلة", Ui.color("#2D6CDF"));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 10);
+        save.setLayoutParams(lp);
+        save.setOnClickListener(v -> {
+            int sec;
+            try {
+                sec = Integer.parseInt(t.getText().toString().trim());
+            } catch (Exception e) {
+                sec = 120;
+            }
+            prefs.setAiTimeoutSec(sec);
+            t.setText(String.valueOf(prefs.aiTimeoutSec()));
+            Ui.toast(this, "المهلة: " + prefs.aiTimeoutSec() + " ثانية");
+        });
+        c.addView(save);
+        TextView hint = tv("مهلة الاتصال ٢٠ ثانية دايمًا، ومهلة الطلب الكلية = المهلة + ٣٠ ثانية. "
+                + "ولو المزود اتأخر أو رجّع خطأ سيرفر، التطبيق بيعيد المحاولة مرة واحدة لوحده.", 11.5f,
+                Ui.color("#667085"), false);
+        hint.setPadding(0, Ui.dp(this, 8), 0, 0);
+        c.addView(hint);
+        content.addView(c);
     }
 
     private void buildWeather() {
