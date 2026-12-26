@@ -212,6 +212,50 @@
         </LinearLayout>
 
         <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/btnFiles"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_chip"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="ملفاتي"
+                android:textColor="@color/primary"
+                android:textSize="12sp"/>
+
+            <TextView
+                android:id="@+id/btnIcons"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_chip"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="استوديو الأيقونات"
+                android:textColor="@color/primary"
+                android:textSize="12sp"/>
+
+            <TextView
+                android:id="@+id/tvFilesCount"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:gravity="end"
+                android:text=""
+                android:textColor="@color/text_dim"
+                android:textSize="12sp"/>
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/cardReply"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

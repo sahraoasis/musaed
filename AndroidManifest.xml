@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.mr.musaed"
-    android:versionCode="20"
-    android:versionName="1.0.18">
+    android:versionCode="21"
+    android:versionName="1.0.19">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
 
@@ -56,6 +56,13 @@
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"/>
 
         <activity android:name=".SyncActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"/>
+
+        <activity android:name=".FilesActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"/>
+
+        <activity android:name=".IconStudioActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"/>
 
         <activity android:name=".ImageToolsActivity" android:exported="false"

@@ -124,6 +124,11 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnSend).setOnClickListener(v -> submit(et.getText().toString()));
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
+        findViewById(R.id.btnFiles).setOnClickListener(v ->
+                startActivity(new Intent(this, FilesActivity.class)));
+        findViewById(R.id.btnIcons).setOnClickListener(v ->
+                startActivity(new Intent(this, IconStudioActivity.class)));
+        updateFilesCount();
         ((TextView) findViewById(R.id.btnWeb)).setText("المواقع");
         findViewById(R.id.btnWeb).setOnClickListener(v ->
                 startActivity(new Intent(this, SitesActivity.class)));
@@ -199,6 +204,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updateProviderLine();
+        updateFilesCount();
         maybeCheckUpdates();
         if (Sync.isLinked(prefs) && System.currentTimeMillis() - prefs.syncAt() > 20000L) {
             new Thread(() -> {
@@ -395,6 +401,15 @@ public class MainActivity extends Activity {
         mic.setBackgroundResource(R.drawable.bg_mic_active);
         setStatus("بيسمع… اتكلم");
         speech.start();
+    }
+
+    private void updateFilesCount() {
+        try {
+            int n = Library.list(this).size();
+            TextView t = findViewById(R.id.tvFilesCount);
+            if (t != null) t.setText(n == 0 ? "" : n + " ملف في المكتبة");
+        } catch (Exception ignored) {
+        }
     }
 
     private void stopListeningUi() {

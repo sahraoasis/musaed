@@ -72,6 +72,7 @@ public final class Exports {
             os.close();
             s.uri = uri;
             s.path = "Download/" + fileName;
+            Library.add(c, fileName, mime, data);
             return s;
         }
         File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
@@ -84,6 +85,7 @@ public final class Exports {
         MediaScannerConnection.scanFile(c, new String[]{f.getAbsolutePath()}, new String[]{mime}, null);
         s.uri = Uri.fromFile(f);
         s.path = f.getAbsolutePath();
+        Library.add(c, fileName, mime, data);
         return s;
     }
 

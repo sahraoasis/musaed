@@ -120,6 +120,24 @@ public final class Sync {
                 o.put("url", st.url);
                 sites.put(o);
             }
+            JSONArray files = new JSONArray();
+            long budget = 900 * 1024;
+            for (Library.Item it : Library.list(c)) {
+                JSONObject o = new JSONObject();
+                o.put("name", it.name);
+                o.put("mime", it.mime);
+                o.put("size", it.size);
+                o.put("ts", it.ts);
+                if (it.mime.startsWith("image/") && it.size <= 120 * 1024 && budget > 0) {
+                    byte[] data = Library.bytes(c, it.id);
+                    if (data != null && data.length <= budget) {
+                        o.put("data", Base64.encodeToString(data, Base64.NO_WRAP));
+                        budget -= data.length;
+                    }
+                }
+                files.put(o);
+            }
+            s.put("files", files);
             s.put("customSites", sites);
             s.put("updatedAt", System.currentTimeMillis());
             return s;
