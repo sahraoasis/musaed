@@ -119,3 +119,5 @@ h1{font-size:22px;margin:0;font-weight:800;letter-spacing:-.2px}
   h1{font-size:19px}
   .tag{font-size:11px}
 }
+
+.gen-img{width:100%;max-width:360px;border-radius:16px;margin:10px 0;box-shadow:0 8px 24px rgba(16,24,40,.12)}

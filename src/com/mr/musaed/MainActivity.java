@@ -443,6 +443,32 @@ public class MainActivity extends Activity {
                 finish(q, "مفيش نت على الجهاز — شغّل الواي فاي أو البيانات وجرب تاني.");
                 return;
             }
+            if (ImageGen.wantsImage(q)) {
+                setStatus("بصمم الصورة… ممكن تاخد لحد ٣٠ ثانية");
+                final String prompt = ImageGen.promptFor(q);
+                pool.execute(() -> {
+                    final ImageGen.Result ir = ImageGen.generate(prompt, 768, 768);
+                    ui.post(() -> {
+                        setStatus("اضغط واتكلم");
+                        if (!ir.ok) {
+                            finish(q, ir.error);
+                            return;
+                        }
+                        String path = ImageGen.saveTemp(this, ir.image);
+                        if (path == null) {
+                            finish(q, "اتولدت الصورة بس مش قادر أحفظها مؤقتًا.");
+                            return;
+                        }
+                        History.add(this, q, "[صورة] " + q);
+                        renderHistory();
+                        finish(q, "الصورة جاهزة — فتحتها في أدوات الصور: تقدر تكتب عليها نص، تغيّر المقاس، أو تحفظها.");
+                        Intent it = new Intent(this, ImageToolsActivity.class);
+                        it.putExtra("image_path", path);
+                        startActivity(it);
+                    });
+                });
+                return;
+            }
             final boolean artifactReq = Ensemble.isArtifactRequest(q);
             final boolean clarify = !artifactReq && AiClient.needsClarification(q);
             final boolean useEnsemble = (prefs.ensembleOn() && Ensemble.available(prefs))

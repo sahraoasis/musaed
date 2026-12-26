@@ -49,6 +49,10 @@ public class ImageToolsActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         setContentView(buildUi());
+        String path = getIntent() == null ? null : getIntent().getStringExtra("image_path");
+        if (path != null && !path.isEmpty()) {
+            loadBitmap(Uri.fromFile(new java.io.File(path)));
+        }
     }
 
     @Override

@@ -1,6 +1,7 @@
 import { PROVIDERS, byId, ask } from './providers.js';
 import { runEnsemble, ensembleAvailable, readyProviders, isArtifactRequest } from './ensemble.js';
 import { needsClarification, listModels } from './providers.js';
+import { wantsImage, promptFor, generate } from './image.js';
 import { runCommand } from './commands.js';
 import { detectTable, detectOrBuild, tableCsv } from './table.js';
 import { applySpec } from './sheet.js';
@@ -270,6 +271,23 @@ async function send(text) {
     const p = byId(state.defaultProvider);
     const key = (state.keys[p.id] || '').trim();
     if (!key) { finish(q, 'مفيش مفتاح لـ ' + p.label + '. افتح الإعدادات وحط المفتاح.', null); return; }
+    if (wantsImage(q)) {
+      setStatus('بصمم الصورة… ممكن تاخد لحد ٣٠ ثانية');
+      const g = await generate(promptFor(q));
+      if (!g.ok) { finish(q, g.error, null); return; }
+      const url = URL.createObjectURL(g.blob);
+      showReply('صورة جاهزة — تقدر تحمّلها أو تفتحها.
+
+![صورة](' + url + ')', null);
+      el.reply.innerHTML = '<p>الصورة جاهزة:</p><img class="gen-img" src="' + url + '" alt="صورة">'
+        + '<p><a class="btn primary" download="musaed-image.jpg" href="' + url + '">حمّل الصورة</a></p>';
+      state.history.unshift({ q, a: '[صورة] ' + q, t: Date.now() });
+      state.history = state.history.slice(0, 40);
+      saveState();
+      renderHistory();
+      setStatus('جاهز');
+      return;
+    }
     const artifact = isArtifactRequest(q);
     if (!artifact && needsClarification(q)) {
       setStatus('بيسأل للتوضيح…');
