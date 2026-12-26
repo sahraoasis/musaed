@@ -42,6 +42,7 @@ public class IconStudioActivity extends Activity {
     private int container = Icons.CONTAINER_SQUARE;
     private int containerColor = 0xFFE7EEFC;
     private float stroke = 2f;
+    private int cellWidth = 0;
     private final List<IconCell> cells = new ArrayList<>();
     private TextView[] colorChips;
     private TextView[] shapeChips;
@@ -82,6 +83,7 @@ public class IconStudioActivity extends Activity {
         header.setOrientation(LinearLayout.VERTICAL);
         header.setBackgroundColor(Ui.color("#FFFFFF"));
         int ph = Ui.dp(this, 16);
+        cellWidth = (getResources().getDisplayMetrics().widthPixels - ph * 2) / 4;
         header.setPadding(ph, Ui.dp(this, 14), ph, Ui.dp(this, 12));
 
         LinearLayout row = new LinearLayout(this);
@@ -294,8 +296,8 @@ public class IconStudioActivity extends Activity {
             LinearLayout cellBox = new LinearLayout(this);
             cellBox.setOrientation(LinearLayout.VERTICAL);
             cellBox.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(cellWidth,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
             blp.setMarginStart(Ui.dp(this, 3));
             blp.setMarginEnd(Ui.dp(this, 3));
             cellBox.setLayoutParams(blp);
