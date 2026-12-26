@@ -58,6 +58,66 @@ public class Prefs {
         sp.edit().putBoolean("web_desktop", v).apply();
     }
 
+    public java.util.List<Sites.Site> customSites() {
+        java.util.List<Sites.Site> out = new java.util.ArrayList<>();
+        String raw = sp.getString("custom_sites", "");
+        if (raw == null || raw.isEmpty()) return out;
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String url = o.optString("url", "");
+                String name = o.optString("name", "");
+                if (url.isEmpty()) continue;
+                out.add(Sites.custom(name, url));
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    public void addCustomSite(String name, String url) {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(sp.getString("custom_sites", "[]"));
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("name", name);
+            o.put("url", url.startsWith("http") ? url : "https://" + url);
+            arr.put(o);
+            sp.edit().putString("custom_sites", arr.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void removeCustomSite(String url) {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(sp.getString("custom_sites", "[]"));
+            org.json.JSONArray out = new org.json.JSONArray();
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o != null && !o.optString("url", "").equals(url)) out.put(o);
+            }
+            sp.edit().putString("custom_sites", out.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public boolean webAds() {
+        return sp.getBoolean("web_ads", true);
+    }
+
+    public void setWebAds(boolean v) {
+        sp.edit().putBoolean("web_ads", v).apply();
+    }
+
+    public boolean siteVisited(String id) {
+        return sp.getBoolean("site_" + id, false);
+    }
+
+    public void setSiteVisited(String id) {
+        sp.edit().putBoolean("site_" + id, true).apply();
+    }
+
     public String webSite() {
         String v = sp.getString("webs", "chatgpt");
         return v == null ? "chatgpt" : v;

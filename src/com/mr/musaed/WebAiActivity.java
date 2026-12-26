@@ -1,7 +1,11 @@
 package com.mr.musaed;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,33 +20,28 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** وضع الويب: يفتح الموقع بحساب المستخدم، يبعت السؤال ويرجّع الرد نصًا. */
+/** وضع المواقع: الموقع نفسه جوه التطبيق + مايك + تحويل الرد لملف. */
 public class WebAiActivity extends Activity {
 
     private Prefs prefs;
     private WebView web;
-    private EditText input;
     private TextView status;
-    private TextView replyText;
-    private LinearLayout replyCard;
+    private TextView micBtn;
+    private TextView titleView;
+    private Sites.Site site;
+    private Speech speech;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Runnable timeoutRun;
     private boolean waiting = false;
+    private boolean pendingConvert = false;
 
-    private static final String[][] SITES = {
-            {"gemini", "Gemini"},
-            {"chatgpt", "ChatGPT"},
-            {"claude", "Claude"},
-            {"copilot", "Copilot"},
-            {"deepseek", "DeepSeek"}
-    };
-
-    /** مضيفات إعلانات وتتبع بنقطعها — الصفحة بتبقى أسرع وأنضف. */
+    /** مضيفات إعلانات وتتبع بنقطعها. */
     private static final String[] BLOCKED = {
             "doubleclick.net", "googlesyndication.com", "google-analytics.com", "googletagmanager.com",
             "googletagservices.com", "adservice.google", "adsystem.com", "amazon-adsystem.com",
@@ -53,28 +52,13 @@ public class WebAiActivity extends Activity {
             "bugsnag.com", "sentry.io", "fullstory.com", "mixpanel.com", "segment.io", "amplitude.com"
     };
 
-    private Speech speech;
-    private TextView micBtn;
-    private TextView desktopBtn;
-
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = new Prefs(this);
+        site = Sites.find(prefs, prefs.webSite());
         setContentView(buildUi());
-        loadSite(prefs.webSite());
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        try {
-            if (web != null) {
-                web.destroy();
-                web = null;
-            }
-        } catch (Exception ignored) {
-        }
+        web.loadUrl(site.url);
     }
 
     @Override
@@ -87,12 +71,19 @@ public class WebAiActivity extends Activity {
     }
 
     @Override
-    public void onBackPressed() {
-        if (web != null && web.canGoBack()) {
-            web.goBack();
-        } else {
-            super.onBackPressed();
+    protected void onDestroy() {
+        super.onDestroy();
+        try {
+            if (web != null) web.destroy();
+        } catch (Exception ignored) {
         }
+        web = null;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
     }
 
     private TextView tv(String text, float sp, int color, boolean bold) {
@@ -110,78 +101,76 @@ public class WebAiActivity extends Activity {
         root.setBackgroundColor(Ui.color("#FFFFFF"));
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setBackgroundColor(Ui.color("#FFFFFF"));
-        int ph = Ui.dp(this, 12);
-        header.setPadding(ph, Ui.dp(this, 8), ph, Ui.dp(this, 8));
+        // ---- شريط علوي: رجوع + لوجو واسم الموقع + قائمة ----
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackgroundColor(Ui.color("#FFFFFF"));
+        int ph = Ui.dp(this, 14);
+        top.setPadding(ph, Ui.dp(this, 12), ph, Ui.dp(this, 12));
+        top.setElevation(Ui.dp(this, 2));
 
-        TextView back = tv("رجوع", 14f, Ui.color("#2D6CDF"), false);
-        back.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
+        TextView back = tv("›", 22f, Ui.color("#2D6CDF"), false);
+        back.setGravity(Gravity.CENTER);
+        back.setBackground(Ui.round(0xFFF2F5FB, 12f, this));
         back.setOnClickListener(v -> finish());
-        header.addView(back);
+        top.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36)));
 
-        TextView title = tv("وضع الويب", 17f, Ui.color("#101828"), true);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout center = new LinearLayout(this);
+        center.setOrientation(LinearLayout.HORIZONTAL);
+        center.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        center.setLayoutParams(clp);
+
+        TextView logo = tv(site.glyph, 14f, 0xFFFFFFFF, true);
+        logo.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{site.colorA, site.colorB});
+        g.setCornerRadius(Ui.dp(this, 10));
+        logo.setBackground(g);
+        center.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30)));
+
+        titleView = tv(site.name, 15f, Ui.color("#101828"), true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.setMarginStart(Ui.dp(this, 8));
-        title.setLayoutParams(tlp);
-        header.addView(title);
+        titleView.setLayoutParams(tlp);
+        center.addView(titleView);
+        top.addView(center);
 
-        desktopBtn = tv("سطح المكتب", 11.5f, Ui.color("#2D6CDF"), false);
-        desktopBtn.setBackgroundResource(R.drawable.bg_chip);
-        desktopBtn.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6));
-        desktopBtn.setOnClickListener(v -> {
-            prefs.setWebDesktop(!prefs.webDesktop());
-            applyDesktop();
-            if (web != null) web.reload();
-            updateDesktopBtn();
-        });
-        header.addView(desktopBtn);
-        root.addView(header);
+        TextView menuBtn = tv("⋮", 20f, Ui.color("#2D6CDF"), false);
+        menuBtn.setGravity(Gravity.CENTER);
+        menuBtn.setBackground(Ui.round(0xFFF2F5FB, 12f, this));
+        menuBtn.setOnClickListener(this::showMenu);
+        top.addView(menuBtn, new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36)));
+        root.addView(top);
 
-        LinearLayout tabs = new LinearLayout(this);
-        tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setPadding(ph, 0, ph, Ui.dp(this, 8));
-        for (final String[] s : SITES) {
-            final TextView tab = tv(s[1], 12f, Ui.color("#2D6CDF"), false);
-            tab.setBackgroundResource(R.drawable.bg_chip);
-            int p1 = Ui.dp(this, 10);
-            tab.setPadding(p1, Ui.dp(this, 6), p1, Ui.dp(this, 6));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(Ui.dp(this, 6));
-            tab.setLayoutParams(lp);
-            tab.setOnClickListener(v -> {
-                prefs.setWebSite(s[0]);
-                loadSite(s[0]);
-            });
-            tabs.addView(tab);
-        }
-        root.addView(tabs);
-
-        status = tv("", 11.5f, Ui.color("#667085"), false);
-        status.setPadding(ph, 0, ph, Ui.dp(this, 6));
+        // ---- شريط حالة صغير ----
+        status = tv("", 11f, Ui.color("#667085"), false);
+        status.setPadding(ph, Ui.dp(this, 5), ph, Ui.dp(this, 5));
+        status.setBackgroundColor(Ui.color("#FFFFFF"));
         root.addView(status);
 
+        // ---- الويب ----
         web = new WebView(this);
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setDatabaseEnabled(true);
-        ws.setLoadWithOverviewMode(true);
         ws.setUseWideViewPort(true);
+        ws.setLoadWithOverviewMode(true);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         ws.setMediaPlaybackRequiresUserGesture(true);
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
         web.addJavascriptInterface(new Bridge(), "MusaedBridge");
-        applyDesktop();
         web.setWebViewClient(new WebViewClient() {
             @Override
-            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, android.webkit.WebResourceRequest req) {
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,
+                                                                            android.webkit.WebResourceRequest req) {
+                if (!prefs.webAds()) return null;
                 try {
                     String host = req.getUrl().getHost();
                     if (host != null) {
@@ -201,243 +190,96 @@ public class WebAiActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                CookieManager.getInstance().flush();
+                status.setText("جاهز — اتكلم أو اكتب في الموقع");
+                try {
+                    CookieManager.getInstance().flush();
+                } catch (Exception ignored) {
+                }
             }
         });
         web.setWebChromeClient(new WebChromeClient());
-        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        root.addView(web, wlp);
+        applyDesktop();
+        root.addView(web, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        replyCard = new LinearLayout(this);
-        replyCard.setOrientation(LinearLayout.VERTICAL);
-        replyCard.setBackgroundResource(R.drawable.bg_card);
-        int cp = Ui.dp(this, 12);
-        replyCard.setPadding(cp, cp, cp, cp);
-        replyCard.setVisibility(View.GONE);
-
-        LinearLayout rHead = new LinearLayout(this);
-        rHead.setOrientation(LinearLayout.HORIZONTAL);
-        rHead.setGravity(Gravity.CENTER_VERTICAL);
-        TextView rl = tv("الرد", 11.5f, Ui.color("#2D6CDF"), true);
-        LinearLayout.LayoutParams rllp = new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        rl.setLayoutParams(rllp);
-        rHead.addView(rl);
-        TextView copy = tv("نسخ", 11.5f, Ui.color("#2D6CDF"), false);
-        copy.setBackgroundResource(R.drawable.bg_chip);
-        copy.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
-        copy.setOnClickListener(v -> Ui.copy(this, replyText.getText().toString()));
-        rHead.addView(copy);
-        TextView readAgain = tv("اقرأ من الصفحة", 11.5f, Ui.color("#2D6CDF"), false);
-        readAgain.setBackgroundResource(R.drawable.bg_chip);
-        readAgain.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
-        LinearLayout.LayoutParams ralp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        ralp.setMarginStart(Ui.dp(this, 8));
-        readAgain.setLayoutParams(ralp);
-        readAgain.setOnClickListener(v -> readPageReply());
-        rHead.addView(readAgain);
-        replyCard.addView(rHead);
-
-        replyText = tv("", 13.5f, Ui.color("#101828"), false);
-        replyText.setTextIsSelectable(true);
-        replyText.setPadding(0, Ui.dp(this, 6), 0, 0);
-        replyCard.addView(replyText);
-
-        LinearLayout rActions = new LinearLayout(this);
-        rActions.setOrientation(LinearLayout.HORIZONTAL);
-        rActions.setPadding(0, Ui.dp(this, 8), 0, 0);
-
-        TextView toFile = tv("حوّل الرد لملف", 11.5f, 0xFFFFFFFF, true);
-        toFile.setGravity(Gravity.CENTER);
-        toFile.setBackground(Ui.round(Ui.color("#2D6CDF"), 12f, this));
-        toFile.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-        toFile.setOnClickListener(v -> convertReplyToFile());
-        rActions.addView(toFile);
-
-        TextView paste = tv("الصق رد يدوي", 11.5f, Ui.color("#2D6CDF"), false);
-        paste.setBackgroundResource(R.drawable.bg_chip);
-        paste.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        plp.setMarginStart(Ui.dp(this, 8));
-        paste.setLayoutParams(plp);
-        paste.setOnClickListener(v -> askPasteReply());
-        rActions.addView(paste);
-        replyCard.addView(rActions);
-        root.addView(replyCard, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
+        // ---- شريط سفلي: مايك + تحويل الرد لملف ----
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(ph, Ui.dp(this, 8), ph, Ui.dp(this, 8));
+        bar.setBackgroundColor(Ui.color("#FFFFFF"));
+        bar.setPadding(ph, Ui.dp(this, 10), ph, Ui.dp(this, 10));
+        bar.setElevation(Ui.dp(this, 8));
 
-        input = new EditText(this);
-        input.setHint("اكتب سؤالك هنا وابعته");
-        input.setTextSize(14f);
-        input.setTextColor(Ui.color("#101828"));
-        input.setHintTextColor(Ui.color("#98A2B3"));
-        input.setBackgroundResource(R.drawable.bg_input);
-        int ip = Ui.dp(this, 14);
-        input.setPadding(ip, Ui.dp(this, 10), ip, Ui.dp(this, 10));
-        input.setSingleLine(true);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        bar.addView(input, ilp);
-
-        micBtn = tv("🎤", 15f, 0xFFFFFFFF, true);
+        micBtn = tv("", 16f, 0xFFFFFFFF, true);
         micBtn.setGravity(Gravity.CENTER);
-        micBtn.setBackground(Ui.round(Ui.color("#8B5CF6"), 14f, this));
-        micBtn.setPadding(Ui.dp(this, 12), Ui.dp(this, 9), Ui.dp(this, 12), Ui.dp(this, 9));
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        mlp.setMarginStart(Ui.dp(this, 8));
-        micBtn.setLayoutParams(mlp);
+        GradientDrawable mg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF8B5CF6, 0xFF4F7DF3});
+        mg.setCornerRadius(Ui.dp(this, 18));
+        try {
+            android.graphics.drawable.Drawable icon = getDrawable(R.drawable.ic_mic_white);
+            int side = Ui.dp(this, 24);
+            int inset = Ui.dp(this, 15);
+            icon.setBounds(0, 0, side, side);
+            android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(
+                    new android.graphics.drawable.Drawable[]{
+                            mg, new android.graphics.drawable.InsetDrawable(icon, inset, inset, inset, inset)});
+            micBtn.setBackground(ld);
+        } catch (Exception e) {
+            micBtn.setBackground(mg);
+            micBtn.setText("🎙");
+        }
         micBtn.setOnClickListener(v -> startVoice());
-        bar.addView(micBtn);
+        bar.addView(micBtn, new LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 54)));
 
-        TextView send = tv("إرسال", 13f, 0xFFFFFFFF, true);
-        send.setGravity(Gravity.CENTER);
-        send.setBackground(Ui.round(Ui.color("#2D6CDF"), 14f, this));
-        send.setPadding(Ui.dp(this, 16), Ui.dp(this, 11), Ui.dp(this, 16), Ui.dp(this, 11));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        slp.setMarginStart(Ui.dp(this, 8));
-        send.setLayoutParams(slp);
-        send.setOnClickListener(v -> sendQuestion());
-        bar.addView(send);
+        TextView convert = tv("حوّل الرد لملف", 14f, 0xFFFFFFFF, true);
+        convert.setGravity(Gravity.CENTER);
+        convert.setBackground(Ui.round(Ui.color("#2D6CDF"), 18f, this));
+        LinearLayout.LayoutParams cvlp = new LinearLayout.LayoutParams(0,
+                Ui.dp(this, 54), 1f);
+        cvlp.setMarginStart(Ui.dp(this, 10));
+        convert.setLayoutParams(cvlp);
+        convert.setOnClickListener(v -> convertReplyToFile());
+        bar.addView(convert);
         root.addView(bar);
-
         return root;
     }
 
-    private void loadSite(String id) {
-        if (web == null) return;
-        waiting = false;
-        hideReply();
-        String url;
-        switch (id) {
-            case "claude": url = "https://claude.ai/new"; break;
-            case "copilot": url = "https://copilot.microsoft.com/"; break;
-            case "gemini": url = "https://gemini.google.com/app"; break;
-            case "deepseek": url = "https://chat.deepseek.com/"; break;
-            default: url = "https://chatgpt.com/"; break;
-        }
-        status.setText("بفتح الصفحة… سجّل دخولك لو مطلوب.");
-        web.loadUrl(url);
-    }
-
-    private String[] config(String id) {
-        switch (id) {
-            case "deepseek":
-                return new String[]{
-                        "textarea#chat-input|textarea|div[contenteditable=\"true\"]",
-                        "div[role=\"button\"][aria-disabled=\"false\"]|button[type=\"submit\"]|div[class*=\"send\"]",
-                        "div.ds-markdown|div[class*=\"markdown\"]"};
-            case "claude":
-                return new String[]{
-                        "div[contenteditable=\"true\"].ProseMirror|div[contenteditable=\"true\"]|textarea",
-                        "button[aria-label=\"Send message\"]|button[aria-label*=\"Send\"]|button[type=\"submit\"]",
-                        "div.font-claude-message|div[data-testid=\"chat-message-content\"]|div.prose"};
-            case "copilot":
-                return new String[]{
-                        "textarea#userInput|textarea|div[contenteditable=\"true\"]",
-                        "button[aria-label*=\"Submit\"]|button[aria-label*=\"Send\"]|button[type=\"submit\"]",
-                        "div[data-content=\"ai-message\"]|div.ac-textBlock|div[data-testid=\"ai-message\"]"};
-            case "gemini":
-                return new String[]{
-                        "rich-textarea div[contenteditable=\"true\"]|div[contenteditable=\"true\"]|textarea",
-                        "button[aria-label*=\"Send\"]|button.send-button|button[type=\"submit\"]",
-                        "model-response|message-content|div.model-response-text"};
-            default:
-                return new String[]{
-                        "#prompt-textarea|div[contenteditable=\"true\"]|textarea",
-                        "button[data-testid=\"send-button\"]|button[aria-label*=\"Send\"]|button[type=\"submit\"]",
-                        "div[data-message-author-role=\"assistant\"]|div.markdown"};
-        }
-    }
-
-    private void sendQuestion() {
-        String q = input.getText().toString().trim();
-        if (q.isEmpty()) {
-            Ui.toast(this, "اكتب السؤال الأول");
-            return;
-        }
-        if (web == null) return;
-        input.setText("");
-        hideReply();
-        waiting = true;
-        status.setText("ببعت السؤال…");
-        String[] cfg = config(prefs.webSite());
-        String js = buildJs(q, cfg);
-        web.evaluateJavascript(js, null);
-        if (timeoutRun != null) ui.removeCallbacks(timeoutRun);
-        timeoutRun = () -> {
-            if (waiting) {
-                waiting = false;
-                status.setText("الرد متأخر — جرّب تاني أو انسخه من الصفحة.");
+    private void showMenu(View anchor) {
+        PopupMenu m = new PopupMenu(this, anchor);
+        m.getMenu().add(0, 1, 0, prefs.webDesktop() ? "وضع سطح المكتب ✓" : "وضع سطح المكتب");
+        m.getMenu().add(0, 2, 1, prefs.webAds() ? "حجب الإعلانات ✓" : "حجب الإعلانات");
+        m.getMenu().add(0, 3, 2, "إعادة تحميل");
+        m.getMenu().add(0, 4, 3, "نسخ الرابط");
+        m.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1:
+                    prefs.setWebDesktop(!prefs.webDesktop());
+                    applyDesktop();
+                    web.reload();
+                    return true;
+                case 2:
+                    prefs.setWebAds(!prefs.webAds());
+                    web.reload();
+                    Ui.toast(this, prefs.webAds() ? "حجب الإعلانات شغال" : "حجب الإعلانات مقفول");
+                    return true;
+                case 3:
+                    web.reload();
+                    return true;
+                case 4:
+                    try {
+                        ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        cb.setPrimaryClip(ClipData.newPlainText("url", web.getUrl()));
+                        Ui.toast(this, "اتنسخ الرابط");
+                    } catch (Exception ignored) {
+                    }
+                    return true;
+                default:
+                    return false;
             }
-        };
-        ui.postDelayed(timeoutRun, 100000);
+        });
+        m.show();
     }
 
-    private String buildJs(String text, String[] cfg) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("text", text);
-            o.put("input", split(cfg[0]));
-            o.put("send", split(cfg[1]));
-            o.put("resp", cfg[2]);
-            String cfgJson = o.toString();
-            return "(function(){var cfg=" + cfgJson + ";"
-                    + "function pick(a){for(var i=0;i<a.length;i++){var e=document.querySelector(a[i]);if(e)return e;}return null;}"
-                    + "var inp=pick(cfg.input);"
-                    + "if(!inp){MusaedBridge.fail('مش لاقي خانة الكتابة — سجّل دخول الأول أو افتح محادثة جديدة.');return;}"
-                    + "inp.focus();"
-                    + "try{"
-                    + "if(inp.tagName==='TEXTAREA'){var d=Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value');d.set.call(inp,cfg.text);inp.dispatchEvent(new Event('input',{bubbles:true}));}"
-                    + "else{document.execCommand('insertText',false,cfg.text);if(!inp.innerText||inp.innerText.trim()===''){inp.innerText=cfg.text;inp.dispatchEvent(new Event('input',{bubbles:true}));}}"
-                    + "}catch(e){}"
-                    + "var base=document.querySelectorAll(cfg.resp).length;"
-                    + "setTimeout(function(){"
-                    + "var b=pick(cfg.send);"
-                    + "if(b){b.click();}else{inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));}"
-                    + "var tries=0,last='',stable=0;"
-                    + "var iv=setInterval(function(){"
-                    + "tries++;"
-                    + "var n=document.querySelectorAll(cfg.resp);"
-                    + "if(n.length>base){var t=(n[n.length-1].innerText||'').trim();"
-                    + "if(t.length>0){if(t===last){stable++;}else{stable=0;last=t;}"
-                    + "if(stable>=2){clearInterval(iv);MusaedBridge.ok(t);return;}}}"
-                    + "if(tries>110){clearInterval(iv);MusaedBridge.fail('مش قادر أقرأ الرد — انسخه من الصفحة.');}"
-                    + "},900);},800);})();";
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
-    private JSONArray split(String s) {
-        JSONArray a = new JSONArray();
-        for (String p : s.split("\\|")) {
-            if (!p.trim().isEmpty()) a.put(p.trim());
-        }
-        return a;
-    }
-
-    private void showReply(String text) {
-        replyCard.setVisibility(View.VISIBLE);
-        replyText.setText(text);
-    }
-
-    private void hideReply() {
-        replyCard.setVisibility(View.GONE);
-        replyText.setText("");
-    }
-
-
-    /** سطح المكتب: UA للكمبيوتر + عرض أوسع، والمفضلة محفوظة. */
     private void applyDesktop() {
         if (web == null) return;
         WebSettings ws = web.getSettings();
@@ -454,15 +296,8 @@ public class WebAiActivity extends Activity {
             ws.setUseWideViewPort(true);
             ws.setLoadWithOverviewMode(true);
         }
-        updateDesktopBtn();
     }
 
-    private void updateDesktopBtn() {
-        if (desktopBtn == null) return;
-        desktopBtn.setText(prefs.webDesktop() ? "سطح المكتب ✓" : "سطح المكتب");
-    }
-
-    /** صوت جوه الموقع: نتكلم → النص يتكتب في خانة الموقع ويتبعت. */
     private void startVoice() {
         if (speech == null) {
             speech = new Speech(this, new Speech.Callback() {
@@ -474,8 +309,7 @@ public class WebAiActivity extends Activity {
                 @Override
                 public void onFinal(String text) {
                     if (text == null || text.trim().isEmpty()) return;
-                    input.setText(text.trim());
-                    sendQuestion();
+                    sendToSite(text);
                 }
 
                 @Override
@@ -485,7 +319,7 @@ public class WebAiActivity extends Activity {
 
                 @Override
                 public void onEnd() {
-                    if (micBtn != null) micBtn.setText("🎤");
+                    if (status != null) status.setText("جاهز");
                 }
             });
         }
@@ -497,28 +331,106 @@ public class WebAiActivity extends Activity {
             Ui.toast(this, "الموبايل مفيهوش محرك تعرف صوتي عربي");
             return;
         }
-        micBtn.setText("…");
-        status.setText("اتكلم دلوقتي");
+        status.setText("اتكلم دلوقتي…");
         speech.start();
     }
 
-    /** يقرأ آخر رد من الصفحة المفتوحة ويحطه في الكارت. */
-    private void readPageReply() {
-        if (web == null) return;
-        String[] cfg = config(prefs.webSite());
+    /** يكتب الكلام في خانة الموقع ويبعته. */
+    private void sendToSite(String text) {
+        String q = text == null ? "" : text.trim();
+        if (q.isEmpty()) return;
+        waiting = true;
+        status.setText("ببعت الكلام للموقع…");
+        web.evaluateJavascript(buildJs(q), null);
+        if (timeoutRun != null) ui.removeCallbacks(timeoutRun);
+        timeoutRun = () -> {
+            if (waiting) {
+                waiting = false;
+                status.setText("مش لاقي خانة الكتابة — اضغط على خانة الموقع الأول");
+            }
+        };
+        ui.postDelayed(timeoutRun, 8000);
+    }
+
+    private String[] cfg() {
+        switch (site.id) {
+            case "claude":
+                return new String[]{
+                        "div[contenteditable=\"true\"].ProseMirror|div[contenteditable=\"true\"]|textarea",
+                        "button[aria-label=\"Send message\"]|button[aria-label*=\"Send\"]|button[type=\"submit\"]",
+                        "div.font-claude-message|div[data-testid=\"chat-message-content\"]|div.prose"};
+            case "copilot":
+                return new String[]{
+                        "textarea#userInput|textarea|div[contenteditable=\"true\"]",
+                        "button[aria-label*=\"Submit\"]|button[aria-label*=\"Send\"]|button[type=\"submit\"]",
+                        "div[data-content=\"ai-message\"]|div.ac-textBlock|div[data-testid=\"ai-message\"]"};
+            case "deepseek":
+                return new String[]{
+                        "textarea#chat-input|textarea|div[contenteditable=\"true\"]",
+                        "div[role=\"button\"][aria-disabled=\"false\"]|button[type=\"submit\"]",
+                        "div.ds-markdown|div[class*=\"markdown\"]"};
+            case "gemini":
+                return new String[]{
+                        "rich-textarea div[contenteditable=\"true\"]|div[contenteditable=\"true\"]|textarea",
+                        "button[aria-label*=\"Send\"]|button.send-button|button[type=\"submit\"]",
+                        "model-response|message-content|div.model-response-text"};
+            default:
+                return new String[]{
+                        "#prompt-textarea|textarea|div[contenteditable=\"true\"]",
+                        "button[data-testid=\"send-button\"]|button[aria-label*=\"Send\"]|button[type=\"submit\"]",
+                        "div[data-message-author-role=\"assistant\"]|div.markdown"};
+        }
+    }
+
+    private String buildJs(String text) {
         try {
-            JSONArray sel = split(cfg[2]);
-            String js = "(function(){var s=" + sel.toString() + ";"
-                    + "var best='';"
+            JSONObject o = new JSONObject();
+            o.put("text", text);
+            o.put("input", split(cfg()[0]));
+            o.put("send", split(cfg()[1]));
+            return "(function(){var cfg=" + o.toString() + ";"
+                    + "function pick(a){for(var i=0;i<a.length;i++){var e=document.querySelector(a[i]);if(e)return e;}return null;}"
+                    + "var inp=pick(cfg.input);"
+                    + "if(!inp){MusaedBridge.fail('مش لاقي خانة الكتابة — سجّل دخول أو افتح محادثة جديدة.');return;}"
+                    + "inp.focus();"
+                    + "try{"
+                    + "if(inp.tagName==='TEXTAREA'){var d=Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value');d.set.call(inp,cfg.text);inp.dispatchEvent(new Event('input',{bubbles:true}));}"
+                    + "else{document.execCommand('insertText',false,cfg.text);if(!inp.innerText||inp.innerText.trim()===''){inp.innerText=cfg.text;inp.dispatchEvent(new Event('input',{bubbles:true}));}}"
+                    + "}catch(e){}"
+                    + "setTimeout(function(){var b=pick(cfg.send);"
+                    + "if(b){b.click();}else{inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));}"
+                    + "MusaedBridge.ok('sent');},600);})();";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private JSONArray split(String s) {
+        JSONArray a = new JSONArray();
+        for (String p : s.split("\\|")) if (!p.trim().isEmpty()) a.put(p.trim());
+        return a;
+    }
+
+    /** يقرأ آخر رد من الصفحة. */
+    private void readPageReply(boolean thenConvert) {
+        pendingConvert = thenConvert;
+        status.setText("بقرأ الرد من الصفحة…");
+        try {
+            JSONArray sel = split(cfg()[2]);
+            String js = "(function(){var s=" + sel.toString() + ";var best='';"
                     + "for(var i=0;i<s.length;i++){var n=document.querySelectorAll(s[i]);"
                     + "if(n.length){var t=(n[n.length-1].innerText||'').trim();if(t.length>best.length)best=t;}}"
-                    + "if(!best){var arts=document.querySelectorAll('article,main');"
-                    + "if(arts.length){var t2=(arts[arts.length-1].innerText||'').trim();if(t2)best=t2;}}"
-                    + "if(!best){MusaedBridge.fail('مش لاقي رد في الصفحة — انسخه والصقه بـ«الصق رد يدوي».');return;}"
+                    + "if(!best){var a=document.querySelectorAll('article,main');"
+                    + "if(a.length){var t2=(a[a.length-1].innerText||'').trim();if(t2)best=t2;}}"
+                    + "if(!best){MusaedBridge.fail('مش لاقي رد في الصفحة — الصقه يدوي.');return;}"
                     + "MusaedBridge.ok(best);})();";
             web.evaluateJavascript(js, null);
         } catch (Exception ignored) {
         }
+    }
+
+    private void convertReplyToFile() {
+        readPageReply(true);
     }
 
     private void askPasteReply() {
@@ -534,20 +446,13 @@ public class WebAiActivity extends Activity {
                 .setView(box)
                 .setPositiveButton("تم", (d, w) -> {
                     String t = box.getText().toString().trim();
-                    if (!t.isEmpty()) showReply(t);
+                    if (!t.isEmpty()) showSaveMenu(t);
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
 
-    /** يحوّل الرد لملف: Excel لو فيه جدول، أو Word/PDF/TXT. */
-    private void convertReplyToFile() {
-        String text = replyText.getText().toString().trim();
-        if (text.isEmpty()) {
-            readPageReply();
-            Ui.toast(this, "بقرأ الرد من الصفحة… لو مظهرش الصقه يدوي.");
-            return;
-        }
+    private void showSaveMenu(final String text) {
         TableParser.Table t = TableParser.detect(text);
         java.util.List<String> labels = new java.util.ArrayList<>();
         if (t != null) {
@@ -604,20 +509,29 @@ public class WebAiActivity extends Activity {
         @JavascriptInterface
         public void ok(final String text) {
             ui.post(() -> {
-                waiting = false;
                 if (timeoutRun != null) ui.removeCallbacks(timeoutRun);
-                status.setText("وصل الرد ✓");
-                showReply(text);
-                History.add(WebAiActivity.this, "وضع الويب (" + prefs.webSite() + ")", text);
+                if ("sent".equals(text)) {
+                    waiting = false;
+                    status.setText("اتبعت ✓ — مستني الرد");
+                    return;
+                }
+                waiting = false;
+                status.setText("قريت الرد ✓");
+                if (pendingConvert) {
+                    pendingConvert = false;
+                    showSaveMenu(text);
+                }
             });
         }
 
         @JavascriptInterface
         public void fail(final String message) {
             ui.post(() -> {
-                waiting = false;
                 if (timeoutRun != null) ui.removeCallbacks(timeoutRun);
+                waiting = false;
+                pendingConvert = false;
                 status.setText(message);
+                askPasteReply();
             });
         }
     }

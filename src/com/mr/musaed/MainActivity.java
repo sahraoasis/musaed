@@ -126,7 +126,7 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, SettingsActivity.class)));
         ((TextView) findViewById(R.id.btnWeb)).setText("المواقع");
         findViewById(R.id.btnWeb).setOnClickListener(v ->
-                startActivity(new Intent(this, WebAiActivity.class)));
+                startActivity(new Intent(this, SitesActivity.class)));
         findViewById(R.id.btnCopy).setOnClickListener(v -> {
             String t = tvReply.getText().toString();
             if (!t.isEmpty()) Ui.copy(this, t);

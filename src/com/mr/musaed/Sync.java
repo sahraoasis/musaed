@@ -113,6 +113,14 @@ public final class Sync {
                 hist.put(o);
             }
             s.put("history", hist);
+            JSONArray sites = new JSONArray();
+            for (Sites.Site st : p.customSites()) {
+                JSONObject o = new JSONObject();
+                o.put("name", st.name);
+                o.put("url", st.url);
+                sites.put(o);
+            }
+            s.put("customSites", sites);
             s.put("updatedAt", System.currentTimeMillis());
             return s;
         } catch (Exception e) {
@@ -145,6 +153,19 @@ public final class Sync {
             int t = s.optInt("timeoutSec", 0);
             if (t >= 30 && t <= 300) p.setAiTimeoutSec(t);
             if (s.has("ensemble")) p.setEnsembleOn(s.optBoolean("ensemble", true));
+
+            JSONArray sites = s.optJSONArray("customSites");
+            if (sites != null) {
+                java.util.Set<String> have = new java.util.HashSet<>();
+                for (Sites.Site st : p.customSites()) have.add(st.url);
+                for (int i = 0; i < sites.length(); i++) {
+                    JSONObject o = sites.optJSONObject(i);
+                    if (o == null) continue;
+                    String url = o.optString("url", "");
+                    if (url.isEmpty() || have.contains(url)) continue;
+                    p.addCustomSite(o.optString("name", ""), url);
+                }
+            }
 
             JSONArray hist = s.optJSONArray("history");
             if (hist != null) {
