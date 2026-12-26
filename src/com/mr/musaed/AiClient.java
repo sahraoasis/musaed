@@ -29,14 +29,33 @@ public final class AiClient {
             + "خلي الرد قصير (٢ إلى ٤ جمل) لأنه بيتقرأ بصوت عالي، إلا لو المستخدم طلب تفصيل. "
             + "لو السؤال محتاج خطوات، اكتبها كنقاط قصيرة.";
 
-    /** المستخدم طلب شيت/جدول؟ نلزم الموديل يرجّع جدول Markdown بدل نقاط. */
+    private static final String[] TABLE_WORDS = {"جدول", "شيت", "اكسل", "إكسل", "excel", "sheet", "spreadsheet", "xlsx", "csv"};
+    static final String[] ACTION_WORDS = {"اعمل", "أعمل", "اعملي", "اعمللي", "طلع", "طلعلي", "صمم", "حضّر", "حضرلي",
+            "جهز", "جهّز", "اكتب", "اكتبلي", "عايز", "عاوز", "محتاج", "ابني", "برمج", "اعمله", "حولي"};
+    private static final String[] QUESTION_WORDS = {"ايه", "إيه", "ازاي", "إزاي", "ليه", "لماذا", "هل", "متى", "فين",
+            "كام", "كم", "معنى", "اشرح", "شرح", "فسر", "وضح", "وضّح", "عرفني", "علمني", "قولي", "يعني",
+            "ايه الفرق", "ما هو", "ما هي", "بتاع ايه", "ممكن تفهمني"};
+
+    static boolean hasAny(String q, String[] words) {
+        for (String w : words) if (q.contains(w)) return true;
+        return false;
+    }
+
+    /** سؤال عادي (مش طلب مخرج)؟ */
+    public static boolean isPlainQuestion(String q) {
+        if (q == null) return false;
+        String s = q.toLowerCase().trim();
+        if (hasAny(s, ACTION_WORDS)) return false;
+        return hasAny(s, QUESTION_WORDS);
+    }
+
+    /** المستخدم طلب جدول/شيت فعلًا؟ (طلب صريح، مش أي كلمة فيها «اكسل»). */
     public static boolean wantsTable(String q) {
         if (q == null) return false;
-        String s = q.toLowerCase();
-        String[] kw = {"جدول", "شيت", "اكسل", "إكسل", "excel", "sheet", "spreadsheet",
-                "xlsx", "csv", "حضور", "انصراف", "كشف حساب", "فاتورة"};
-        for (String k : kw) if (s.contains(k)) return true;
-        return false;
+        String s = q.toLowerCase().trim();
+        if (!hasAny(s, TABLE_WORDS)) return false;
+        if (isPlainQuestion(s)) return false;
+        return true;
     }
 
     private static final String TABLE_RULE =

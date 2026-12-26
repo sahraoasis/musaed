@@ -34,15 +34,17 @@ public final class Ensemble {
         return ready(prefs).size() >= 2;
     }
 
-    /** الطلب محتاج مخرج (جدول/شيت/ملف/كود)؟ ساعتها الفريق يشتغل تلقائيًا. */
+    private static final String[] FILE_WORDS = {"ملف", "تقرير", "كشف"};
+    private static final String[] CODE_WORDS = {"كود", "تطبيق", "برنامج", "سكربت", "صفحة ويب", "مشروع", "html", "python", "javascript"};
+
+    /** الطلب محتاج مخرج (جدول/ملف/كود) بطلب صريح؟ ساعتها الفريق يشتغل تلقائيًا. */
     public static boolean isArtifactRequest(String q) {
         if (q == null) return false;
         if (AiClient.wantsTable(q)) return true;
-        String s = q.toLowerCase();
-        String[] kw = {"ملف", "تقرير", "قائمة", "كشف", "csv", "pdf", "وورد", "word", "docx",
-                "كود", "تطبيق", "صفحة", "مشروع", "برنامج", "سكربت", "python", "javascript", "html"};
-        for (String k : kw) if (s.contains(k)) return true;
-        return false;
+        String s = q.toLowerCase().trim();
+        if (AiClient.isPlainQuestion(s)) return false;
+        if (!AiClient.hasAny(s, AiClient.ACTION_WORDS)) return false;
+        return AiClient.hasAny(s, FILE_WORDS) || AiClient.hasAny(s, CODE_WORDS);
     }
 
     /** عند مفتاح واحد: بنعمل مواصفات ← تنفيذ ← فحص بنفس المزود. */

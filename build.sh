@@ -16,8 +16,8 @@ SDK="${SDK:-/workspace/sdk}"
 BT="$SDK/android-14"
 PLATFORM="$SDK/android-34/android.jar"
 JDK="${JDK:-$SDK/jdk17/bin}"
-VER="${VER:-1.0.12}"
-VC="${VC:-13}"
+VER="${VER:-1.0.13}"
+VC="${VC:-14}"
 
 cd "$ROOT"
 rm -rf build

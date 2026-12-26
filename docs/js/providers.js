@@ -37,11 +37,25 @@ export const TABLE_RULE = 'المستخدم طلب جدول/شيت. ردك لا�
   + 'سطر العناوين، وبعده سطر فاصل فيه شرطات مثل |---|---|، وبعده صفوف البيانات. '
   + 'ممنوع تكتب نقاط أو شرح أو مقدمات قبل الجدول أو بعده. خلي الخانة فاضية لو القيمة مش معروفة.';
 
-const TABLE_WORDS = ['جدول', 'شيت', 'اكسل', 'إكسل', 'excel', 'sheet', 'spreadsheet', 'xlsx', 'csv', 'حضور', 'انصراف', 'فاتورة'];
+const TABLE_WORDS = ['جدول', 'شيت', 'اكسل', 'إكسل', 'excel', 'sheet', 'spreadsheet', 'xlsx', 'csv'];
+export const ACTION_WORDS = ['اعمل', 'أعمل', 'اعملي', 'اعمللي', 'طلع', 'طلعلي', 'صمم', 'حضّر', 'حضرلي',
+  'جهز', 'جهّز', 'اكتب', 'اكتبلي', 'عايز', 'عاوز', 'محتاج', 'ابني', 'برمج', 'اعمله', 'حولي'];
+const QUESTION_WORDS = ['ايه', 'إيه', 'ازاي', 'إزاي', 'ليه', 'لماذا', 'هل', 'متى', 'فين', 'كام', 'كم',
+  'معنى', 'اشرح', 'شرح', 'فسر', 'وضح', 'وضّح', 'عرفني', 'علمني', 'قولي', 'يعني', 'ما هو', 'ما هي'];
+
+export const hasAny = (q, words) => words.some(w => String(q || '').includes(w));
+
+/** سؤال عادي مش طلب مخرج */
+export function isPlainQuestion(q) {
+  const s = String(q || '').toLowerCase().trim();
+  if (hasAny(s, ACTION_WORDS)) return false;
+  return hasAny(s, QUESTION_WORDS);
+}
 
 export function wantsTable(q) {
-  const s = (q || '').toLowerCase();
-  return TABLE_WORDS.some(w => s.includes(w));
+  const s = String(q || '').toLowerCase().trim();
+  if (!hasAny(s, TABLE_WORDS)) return false;
+  return !isPlainQuestion(s);
 }
 
 export function systemFor(q) {

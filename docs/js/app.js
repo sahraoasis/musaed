@@ -345,9 +345,11 @@ function openSaveMenu() {
   const table = found || detectOrBuild(text);
   applySpec(table, lastPlan);
   const items = [];
-  items.push(['Excel (xlsx)', () => saveAs(buildXlsx(table, lastPlan), `musaed-table-${stamp()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')]);
-  items.push(['CSV', () => saveAs(new TextEncoder().encode(tableCsv(table)), `musaed-table-${stamp()}.csv`, 'text/csv')]);
-  items.push(['Word (docx)', () => saveAs(buildDocx('مساعدي', text, table), `musaed-doc-${stamp()}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')]);
+  if (found) {
+    items.push(['Excel (xlsx)', () => saveAs(buildXlsx(table, lastPlan), `musaed-table-${stamp()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')]);
+    items.push(['CSV', () => saveAs(new TextEncoder().encode(tableCsv(table)), `musaed-table-${stamp()}.csv`, 'text/csv')]);
+    items.push(['Word (docx)', () => saveAs(buildDocx('مساعدي', text, table), `musaed-doc-${stamp()}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')]);
+  }
   items.push(['PDF (طباعة → حفظ كـPDF)', () => printText(text)]);
   items.push(['TXT', () => saveAs(new TextEncoder().encode(text), `musaed-doc-${stamp()}.txt`, 'text/plain')]);
 

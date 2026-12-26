@@ -1,4 +1,4 @@
-import { PROVIDERS, byId, ask, wantsTable } from './providers.js';
+import { PROVIDERS, byId, ask, wantsTable, isPlainQuestion, hasAny, ACTION_WORDS } from './providers.js';
 
 export function readyProviders(state) {
   const out = [];
@@ -17,12 +17,15 @@ export function ensembleAvailable(state) {
 }
 
 /** الطلب محتاج مخرج (جدول/شيت/ملف/كود)؟ ساعتها الفريق يشتغل تلقائيًا. */
+const FILE_WORDS = ['ملف', 'تقرير', 'كشف'];
+const CODE_WORDS = ['كود', 'تطبيق', 'برنامج', 'سكربت', 'صفحة ويب', 'مشروع', 'html', 'python', 'javascript'];
+
 export function isArtifactRequest(q) {
-  const s = String(q || '').toLowerCase();
+  const s = String(q || '').toLowerCase().trim();
   if (wantsTable(s)) return true;
-  const kw = ['ملف', 'تقرير', 'قائمة', 'كشف', 'csv', 'pdf', 'وورد', 'word', 'docx',
-    'كود', 'تطبيق', 'صفحة', 'مشروع', 'برنامج', 'سكربت', 'python', 'javascript', 'html'];
-  return kw.some(k => s.includes(k));
+  if (isPlainQuestion(s)) return false;
+  if (!hasAny(s, ACTION_WORDS)) return false;
+  return hasAny(s, FILE_WORDS) || hasAny(s, CODE_WORDS);
 }
 
 export function augment(question) {

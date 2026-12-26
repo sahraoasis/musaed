@@ -524,14 +524,16 @@ public class MainActivity extends Activity {
             Ui.toast(this, "مفيش رد أحفظه");
             return;
         }
-        final TableParser.Table table = TableParser.detectOrBuild(text);
+        final TableParser.Table table = TableParser.detect(text);
         final List<String> labels = new ArrayList<>();
-        labels.add("Excel (xlsx)");
-        labels.add("CSV");
-        labels.add("Word (docx)");
+        if (table != null) {
+            labels.add("Excel (xlsx)");
+            labels.add("CSV");
+            labels.add("Word (docx)");
+        }
         labels.add("PDF");
         labels.add("TXT");
-        Ui.choose(this, "احفظ الرد كملف", labels, which -> {
+        Ui.choose(this, table != null ? "احفظ الجدول كملف" : "احفظ الرد كملف", labels, which -> {
             String choice = labels.get(which);
             doSave(choice, text, table);
         });
