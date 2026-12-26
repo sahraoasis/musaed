@@ -443,6 +443,7 @@ public class MainActivity extends Activity {
                 return;
             }
             final boolean artifactReq = Ensemble.isArtifactRequest(q);
+            final boolean clarify = !artifactReq && AiClient.needsClarification(q);
             final boolean useEnsemble = (prefs.ensembleOn() && Ensemble.available(prefs))
                     || (artifactReq && Ensemble.available(prefs));
             setStatus(useEnsemble ? "الفريق شغال: مواصفات ← تنفيذ ← فحص" : "بيفكر…");
@@ -453,6 +454,18 @@ public class MainActivity extends Activity {
                 AiClient.Progress cb = progressText -> ui.post(() -> {
                     if (aiStart != 0) setStatus(progressText);
                 });
+                if (clarify) {
+                    final AiClient.Reply r = AiClient.ask(prefs,
+                            q + "\n\n(لو الطلب مش واضح، اسأل سؤال توضيح واحد قصير بدل ما تخمّن.)", cb);
+                    ui.post(() -> {
+                        if (r.ok) finish(q, r.text);
+                        else {
+                            finish(q, r.error);
+                            updateAltProviderButton(true);
+                        }
+                    });
+                    return;
+                }
                 if (useEnsemble) {
                     final Ensemble.Result er = Ensemble.run(prefs, q, cb);
                     ui.post(() -> {

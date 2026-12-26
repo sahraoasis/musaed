@@ -1,5 +1,6 @@
 import { PROVIDERS, byId, ask } from './providers.js';
 import { runEnsemble, ensembleAvailable, readyProviders, isArtifactRequest } from './ensemble.js';
+import { needsClarification } from './providers.js';
 import { runCommand } from './commands.js';
 import { detectTable, detectOrBuild, tableCsv } from './table.js';
 import { applySpec } from './sheet.js';
@@ -238,7 +239,16 @@ async function send(text) {
     const p = byId(state.defaultProvider);
     const key = (state.keys[p.id] || '').trim();
     if (!key) { finish(q, 'مفيش مفتاح لـ ' + p.label + '. افتح الإعدادات وحط المفتاح.', null); return; }
-    const useEns = ensembleAvailable(state) && (state.ensemble || isArtifactRequest(q));
+    const artifact = isArtifactRequest(q);
+    if (!artifact && needsClarification(q)) {
+      setStatus('بيسأل للتوضيح…');
+      const r0 = await ask(p.id, key, state.model(p.id),
+        q + '\n\n(لو الطلب مش واضح، اسأل سؤال توضيح واحد قصير بدل ما تخمّن.)',
+        { timeoutSec: state.timeoutSec, onStage: setStatus });
+      if (r0.ok) finish(q, r0.text, null); else finish(q, r0.error, null);
+      return;
+    }
+    const useEns = ensembleAvailable(state) && (state.ensemble || artifact);
     if (useEns) {
       setStatus('الفريق شغال: مواصفات ← تنفيذ ← فحص');
       const r = await runEnsemble(state, q, setStatus);

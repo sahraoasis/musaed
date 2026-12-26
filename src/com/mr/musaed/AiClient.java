@@ -36,6 +36,11 @@ public final class AiClient {
             "كام", "كم", "معنى", "اشرح", "شرح", "فسر", "وضح", "وضّح", "عرفني", "علمني", "قولي", "يعني",
             "ايه الفرق", "ما هو", "ما هي", "بتاع ايه", "ممكن تفهمني"};
 
+    /** أسئلة عن التطبيق نفسه — مش طلبات. */
+    private static final String[] CAPABILITY_WORDS = {"تعرف تعمل", "بتعمل ايه", "تعمل ايه", "تقدر تعمل",
+            "ايه اللي تعرفه", "قدراتك", "انت مين", "مين انت", "عرفني بنفسك", "بتقدر تعمل", "تقدر تعملي ايه",
+            "بتعرف تعمل ايه", "ايه امكانياتك", "امكانياتك ايه"};
+
     static boolean hasAny(String q, String[] words) {
         for (String w : words) if (q.contains(w)) return true;
         return false;
@@ -45,8 +50,22 @@ public final class AiClient {
     public static boolean isPlainQuestion(String q) {
         if (q == null) return false;
         String s = q.toLowerCase().trim();
+        if (hasAny(s, CAPABILITY_WORDS)) return true;   // «تعرف تعمل ايه» مش طلب
         if (hasAny(s, ACTION_WORDS)) return false;
         return hasAny(s, QUESTION_WORDS);
+    }
+
+    /** فعل طلب من غير مفعول واضح → نسأله سطر توضيح بدل ما نخمّن. */
+    public static boolean needsClarification(String q) {
+        if (q == null) return false;
+        String s = q.toLowerCase().trim();
+        if (s.length() > 60) return false;
+        if (hasAny(s, CAPABILITY_WORDS)) return false;
+        if (!hasAny(s, ACTION_WORDS)) return false;
+        String[] objects = {"جدول", "شيت", "اكسل", "إكسل", "excel", "sheet", "xlsx", "csv", "ملف", "تقرير",
+                "كشف", "كود", "تطبيق", "برنامج", "سكربت", "صفحة", "مشروع", "html", "python", "javascript",
+                "صورة", "pdf", "وورد", "word"};
+        return !hasAny(s, objects);
     }
 
     /** المستخدم طلب جدول/شيت فعلًا؟ (طلب صريح، مش أي كلمة فيها «اكسل»). */

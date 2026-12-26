@@ -45,11 +45,27 @@ const QUESTION_WORDS = ['ايه', 'إيه', 'ازاي', 'إزاي', 'ليه', '�
 
 export const hasAny = (q, words) => words.some(w => String(q || '').includes(w));
 
+const CAPABILITY_WORDS = ['تعرف تعمل', 'بتعمل ايه', 'تعمل ايه', 'تقدر تعمل', 'ايه اللي تعرفه',
+  'قدراتك', 'انت مين', 'مين انت', 'عرفني بنفسك', 'بتقدر تعمل', 'بتعرف تعمل ايه', 'ايه امكانياتك', 'امكانياتك ايه'];
+
 /** سؤال عادي مش طلب مخرج */
 export function isPlainQuestion(q) {
   const s = String(q || '').toLowerCase().trim();
+  if (hasAny(s, CAPABILITY_WORDS)) return true;
   if (hasAny(s, ACTION_WORDS)) return false;
   return hasAny(s, QUESTION_WORDS);
+}
+
+/** فعل طلب من غير مفعول واضح → سؤال توضيح بدل التخمين */
+export function needsClarification(q) {
+  const s = String(q || '').toLowerCase().trim();
+  if (!s || s.length > 60) return false;
+  if (hasAny(s, CAPABILITY_WORDS)) return false;
+  if (!hasAny(s, ACTION_WORDS)) return false;
+  const objects = ['جدول', 'شيت', 'اكسل', 'إكسل', 'excel', 'sheet', 'xlsx', 'csv', 'ملف', 'تقرير',
+    'كشف', 'كود', 'تطبيق', 'برنامج', 'سكربت', 'صفحة', 'مشروع', 'html', 'python', 'javascript',
+    'صورة', 'pdf', 'وورد', 'word'];
+  return !hasAny(s, objects);
 }
 
 export function wantsTable(q) {
