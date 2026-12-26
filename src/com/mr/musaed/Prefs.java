@@ -226,6 +226,22 @@ public class Prefs {
         sp.edit().putString("sync_sha", sha == null ? "" : sha).apply();
     }
 
+    public String iconFav() {
+        return sp.getString("icon_fav", "");
+    }
+
+    public void setIconFav(String v) {
+        sp.edit().putString("icon_fav", v == null ? "" : v).apply();
+    }
+
+    public String iconRecent() {
+        return sp.getString("icon_recent", "");
+    }
+
+    public void setIconRecent(String v) {
+        sp.edit().putString("icon_recent", v == null ? "" : v).apply();
+    }
+
     public long syncAt() {
         return sp.getLong("sync_at", 0L);
     }

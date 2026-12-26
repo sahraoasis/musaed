@@ -21,8 +21,8 @@ public final class ImageGen {
     public static String promptUrl(String prompt, int w, int h) {
         try {
             String q = URLEncoder.encode(prompt == null ? "" : prompt.trim(), "UTF-8").replace("+", "%20");
-            int width = Math.max(256, Math.min(768, w));
-            int height = Math.max(256, Math.min(768, h));
+            int width = Math.max(256, Math.min(1024, w));
+            int height = Math.max(256, Math.min(1024, h));
             return "https://image.pollinations.ai/prompt/" + q
                     + "?width=" + width + "&height=" + height + "&model=sana&nologo=false";
         } catch (Exception e) {

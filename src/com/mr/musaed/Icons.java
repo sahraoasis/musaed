@@ -85,15 +85,27 @@ public final class Icons {
 
     // ---------- رسم ----------
 
+    private static final java.util.LinkedHashMap<String, Path> PCACHE =
+            new java.util.LinkedHashMap<String, Path>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, Path> e) {
+                    return size() > 500;
+                }
+            };
+
     public static Path path(Icon ic) {
-        Path p = PATHS.get(ic.name);
+        return pathFor("off|" + ic.name, ic.body);
+    }
+
+    public static Path pathFor(String key, String body) {
+        Path p = PCACHE.get(key);
         if (p != null) return p;
         try {
-            p = build(ic.body);
+            p = build(body == null ? "" : body);
         } catch (Exception e) {
             p = new Path();
         }
-        PATHS.put(ic.name, p);
+        PCACHE.put(key, p);
         return p;
     }
 
@@ -441,25 +453,36 @@ public final class Icons {
 
     public static void draw(Canvas cv, Icon ic, float size, int color, float strokeUnits,
                             int container, int containerColor) {
+        drawBody(cv, "off|" + ic.name, ic.body, 24f, false, size, color, strokeUnits, container, containerColor);
+    }
+
+    public static void drawBody(Canvas cv, String key, String body, float viewport, boolean fill,
+                                float size, int color, float strokeUnits,
+                                int container, int containerColor) {
         if (container != CONTAINER_NONE) {
-            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-            fill.setColor(containerColor);
-            if (container == CONTAINER_CIRCLE) cv.drawCircle(size / 2f, size / 2f, size / 2f, fill);
-            else cv.drawRoundRect(new RectF(0, 0, size, size), size * 0.22f, size * 0.22f, fill);
+            Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bg.setColor(containerColor);
+            if (container == CONTAINER_CIRCLE) cv.drawCircle(size / 2f, size / 2f, size / 2f, bg);
+            else cv.drawRoundRect(new RectF(0, 0, size, size), size * 0.22f, size * 0.22f, bg);
         }
         float inset = container != CONTAINER_NONE ? size * 0.19f : size * 0.06f;
         float box = size - inset * 2;
-        float scale = box / 24f;
+        float vp = viewport <= 0 ? 24f : viewport;
+        float scale = box / vp;
         Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        sp.setStyle(Paint.Style.STROKE);
-        sp.setStrokeCap(Paint.Cap.ROUND);
-        sp.setStrokeJoin(Paint.Join.ROUND);
+        if (fill) {
+            sp.setStyle(Paint.Style.FILL);
+        } else {
+            sp.setStyle(Paint.Style.STROKE);
+            sp.setStrokeCap(Paint.Cap.ROUND);
+            sp.setStrokeJoin(Paint.Join.ROUND);
+            sp.setStrokeWidth(strokeUnits);
+        }
         sp.setColor(color);
-        sp.setStrokeWidth(strokeUnits);
         int save = cv.save();
         cv.translate(inset, inset);
         cv.scale(scale, scale);
-        cv.drawPath(path(ic), sp);
+        cv.drawPath(pathFor(key, body), sp);
         cv.restoreToCount(save);
     }
 
@@ -484,30 +507,60 @@ public final class Icons {
         }
     }
 
+    public static byte[] pngBytesFor(String body, float viewport, boolean fill, int sizePx,
+                                     int color, float strokeUnits, int container, int containerColor) {
+        try {
+            Bitmap bm = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(bm);
+            drawBody(cv, "b" + body.hashCode(), body, viewport, fill, sizePx, color, strokeUnits,
+                    container, containerColor);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            bm.compress(Bitmap.CompressFormat.PNG, 100, bos);
+            bm.recycle();
+            return bos.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public static String hex(int color) {
         return String.format(Locale.US, "#%06X", (color & 0xFFFFFF));
     }
 
     public static String svgText(Icon ic, int sizePx, int color, float strokeUnits,
                                  int container, int containerColor) {
+        return svgBody(ic.body, 24f, false, sizePx, color, strokeUnits, container, containerColor);
+    }
+
+    public static String svgBody(String body, float viewport, boolean fill, int sizePx, int color,
+                                 float strokeUnits, int container, int containerColor) {
+        float vp = viewport <= 0 ? 24f : viewport;
         StringBuilder sb = new StringBuilder();
         sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"").append(sizePx)
                 .append("\" height=\"").append(sizePx)
-                .append("\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"").append(hex(color))
-                .append("\" stroke-width=\"").append(fmt(strokeUnits))
-                .append("\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n");
+                .append("\" viewBox=\"0 0 ").append(fmt(vp)).append(" ").append(fmt(vp)).append("\"");
+        if (fill) {
+            sb.append(" fill=\"").append(hex(color)).append("\">\n");
+        } else {
+            sb.append(" fill=\"none\" stroke=\"").append(hex(color))
+                    .append("\" stroke-width=\"").append(fmt(strokeUnits))
+                    .append("\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n");
+        }
+        float half = vp / 2f;
         if (container == CONTAINER_CIRCLE) {
-            sb.append("  <circle cx=\"12\" cy=\"12\" r=\"12\" fill=\"").append(hex(containerColor))
+            sb.append("  <circle cx=\"").append(fmt(half)).append("\" cy=\"").append(fmt(half))
+                    .append("\" r=\"").append(fmt(half)).append("\" fill=\"").append(hex(containerColor))
                     .append("\" stroke=\"none\"/>\n");
         } else if (container == CONTAINER_SQUARE) {
-            sb.append("  <rect x=\"0\" y=\"0\" width=\"24\" height=\"24\" rx=\"5.3\" fill=\"")
+            sb.append("  <rect x=\"0\" y=\"0\" width=\"").append(fmt(vp)).append("\" height=\"")
+                    .append(fmt(vp)).append("\" rx=\"").append(fmt(vp * 0.22f)).append("\" fill=\"")
                     .append(hex(containerColor)).append("\" stroke=\"none\"/>\n");
         }
-        float inset = container != CONTAINER_NONE ? 24f * 0.19f : 24f * 0.06f;
-        float scale = (24f - inset * 2) / 24f;
+        float inset = container != CONTAINER_NONE ? vp * 0.19f : vp * 0.06f;
+        float scale = (vp - inset * 2) / vp;
         sb.append("  <g transform=\"translate(").append(fmt(inset)).append(" ")
                 .append(fmt(inset)).append(") scale(").append(fmt(scale)).append(")\">\n    ")
-                .append(ic.body).append("\n  </g>\n</svg>\n");
+                .append(body.replace("currentColor", hex(color))).append("\n  </g>\n</svg>\n");
         return sb.toString();
     }
 

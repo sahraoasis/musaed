@@ -128,6 +128,8 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, FilesActivity.class)));
         findViewById(R.id.btnIcons).setOnClickListener(v ->
                 startActivity(new Intent(this, IconStudioActivity.class)));
+        findViewById(R.id.btnDesign).setOnClickListener(v ->
+                startActivity(new Intent(this, DesignActivity.class)));
         updateFilesCount();
         ((TextView) findViewById(R.id.btnWeb)).setText("المواقع");
         findViewById(R.id.btnWeb).setOnClickListener(v ->
@@ -456,6 +458,13 @@ public class MainActivity extends Activity {
         if (out.kind == Commands.KIND_AI) {
             if (!online()) {
                 finish(q, "مفيش نت على الجهاز — شغّل الواي فاي أو البيانات وجرب تاني.");
+                return;
+            }
+            if (Design.wantsDesign(q)) {
+                Intent di = new Intent(this, DesignActivity.class);
+                di.putExtra("prompt", q);
+                startActivity(di);
+                finish(q, "فتحت استوديو التصميم: اختار القالب، عدّل النص، ودوس «اعمل التصميم».");
                 return;
             }
             if (ImageGen.wantsImage(q)) {
