@@ -1,0 +1,63 @@
+package com.mr.musaed;
+
+/**
+ * قرار مسار اللوجو — منطق خالص من غير أندرويد عشان يتجرّب على الـJVM.
+ * اسم؟ سؤال مجال؟ مونوجرام؟ علامة مجال؟
+ */
+public final class LogoPlan {
+
+    /** نتيجة تحليل طلب اللوجو: نسأل اسم، نسأل مجال، مونوجرام، أو علامة مجال. */
+    public static class Plan {
+        public String action = "mark";
+        public String name = "";
+        public String field;
+    }
+
+    /** قرار مسار اللوجو من غير أي أندرويد — عشان يتجرّب على الـJVM. */
+    public static Plan of(String task, String pending) {
+        Plan pl = new Plan();
+        String raw = task == null ? "" : task.trim();
+        String t = lower(raw);
+        int words = raw.isEmpty() ? 0 : raw.split("\\s+").length;
+        boolean answered = words <= 6 && pending != null && !pending.isEmpty();
+        boolean noField = isNoField(t);
+
+        String name = LogoName.extract(raw);
+        if (name.isEmpty() && answered) name = pending;
+        pl.name = name;
+        if (name.isEmpty()) {
+            pl.action = "askName";
+            return pl;
+        }
+        String field = LogoMarks.fieldFor(raw);
+        if (field == null && !noField && !answered) {
+            pl.action = "askField";
+            return pl;
+        }
+        pl.field = field;
+        pl.action = field == null ? "monogram" : "mark";
+        return pl;
+    }
+
+    /** جواب «بدون مجال» وأخواته. */
+    public static boolean isNoField(String t) {
+        if (t == null) return false;
+        String s = t.trim();
+        String[] keys = {"بدون مجال", "من غير مجال", "بالاسم فقط", "بدون علامة", "من غير علامة",
+                "بدون تخصص", "مش عايز مجال", "أي مجال", "اي مجال", "أي حاجة", "اي حاجة",
+                "مش عارف", "ماعرفش", "معرفش", "مفيش", "من غير", "بدون", "لا", "مش مهم", "أيوه بدون"};
+        for (String k : keys) {
+            if (s.equals(k)) return true;
+            if (k.length() <= 2) continue;              // «لا» بالظبط بس — مش جوه كلمة
+            if (s.startsWith(k + " ") || s.endsWith(" " + k)) return true;
+            if (s.contains(k)) return true;
+        }
+        return false;
+    }
+
+    static String lower(String s) {
+        return s == null ? "" : s.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private LogoPlan() {}
+}

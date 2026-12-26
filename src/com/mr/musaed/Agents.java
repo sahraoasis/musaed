@@ -305,7 +305,11 @@ public final class Agents {
     public static Run run(Context c, Prefs p, Agent a, String task, boolean firstMessage) {
         Run out = new Run();
         // طلب لوجو: دايمًا صورة، ومستقل عن نوع الوكيل وعن وجود مفتاح مزود.
-        if (isLogoRequest(task)) return logoRun(c, p, a, task);
+        // ولو فيه سؤال لوجو معلّق، أي رسالة قصيرة بتتعامل كجواب عليه — مش طلب جديد.
+        String pend = p.pendingLogoName();
+        int wcount = task == null || task.trim().isEmpty() ? 0 : task.trim().split("\\s+").length;
+        if (isLogoRequest(task) || (!pend.isEmpty() && wcount <= 6)) return logoRun(c, p, a, task);
+        if (!pend.isEmpty() && wcount > 6) p.setPendingLogoName("");
         String prov = providerFor(p, a);
         if (prov.isEmpty()) {
             out.error = "مفيش مفتاح مزود — افتح الإعدادات وحط مفتاح (Gemini مجاني).";
@@ -389,39 +393,27 @@ public final class Agents {
      */
     static Run logoRun(Context c, Prefs p, Agent a, String task) {
         Run out = new Run();
-        String t = lower(task == null ? "" : task);
         String raw = task == null ? "" : task.trim();
-        int words = raw.isEmpty() ? 0 : raw.split("\\s+").length;
-        String pending = p.pendingLogoName();
-        boolean answered = words <= 6 && !pending.isEmpty();
-        boolean noField = t.contains("بدون مجال") || t.contains("من غير مجال")
-                || t.contains("بالاسم فقط") || t.contains("بدون علامة") || t.contains("من غير علامة")
-                || t.contains("بدون تخصص") || t.contains("مش عايز مجال");
+        String t = lower(raw);
+        LogoPlan.Plan pl = LogoPlan.of(raw, p.pendingLogoName());
 
-        String name = LogoName.extract(raw);
-        if (name.isEmpty() && answered) name = pending;
-        if (name.isEmpty()) {
+        if ("askName".equals(pl.action)) {
             out.ok = true;
             out.text = "اكتب اسم اللوجو زي ما هو — عربي أو إنجليزي — وأنا أعمله صورة.";
             p.setPendingLogoName("");
             return out;
         }
-
-        String field = LogoMarks.fieldFor(raw);
-        if (field == null && !noField) {
-            if (!answered) {
-                p.setPendingLogoName(name);
-                out.ok = true;
-                out.text = "اسم اللوجو: «" + name + "». أعمل العلامة على مجال إيه؟ طبي · أكل · مقاهي · تجزئة ·"
-                        + " تعليم · سيارات · عقارات · صيدلية · حلاقة · جيم · بنزين · تقنية · مالي · لوجستيات."
-                        + " أو قول «بدون مجال» وأعملها مونوجرام من حروف الاسم.";
-                return out;
-            }
+        if ("askField".equals(pl.action)) {
+            p.setPendingLogoName(pl.name);
             out.ok = true;
-            out.text = "محتاج المجال أو «بدون مجال» عشان أكمّل لوجو «" + name + "».";
+            out.text = "اسم اللوجو: «" + pl.name + "». أعمل العلامة على مجال إيه؟ طبي · أكل · مقاهي · تجزئة ·"
+                    + " تعليم · سيارات · عقارات · صيدلية · حلاقة · جيم · بنزين · تقنية · مالي · لوجستيات."
+                    + " أو قول «بدون مجال» وأعملها مونوجرام من حروف الاسم.";
             return out;
         }
 
+        String name = pl.name;
+        String field = pl.field;
         String dir = Logo.directionFor(raw);
         int brand = Logo.colorFor(raw);
         boolean said = t.contains("بخط");
