@@ -429,7 +429,9 @@ public final class Agents {
             android.graphics.Bitmap bm;
             String how;
             if (field == null) {
-                android.graphics.Bitmap mono = Logo.monogram(c, name, 420, brand, fam);
+                android.graphics.Bitmap mono = level >= 2
+                        ? Logo.monogram2(c, name, 420, brand, Logo.ACCENT, fam)
+                        : Logo.monogram(c, name, 420, brand, fam);
                 bm = Logo.renderLevel(c, 1080, name, sub, mono, fam, brand, level, 0);
                 how = "مونوجرام من حروف الاسم";
             } else {
@@ -514,7 +516,9 @@ public final class Agents {
         try {
             android.graphics.Bitmap bm;
             if ("none".equals(field) || field.isEmpty()) {
-                android.graphics.Bitmap mono = Logo.monogram(c, name, 420, brand, fam);
+                android.graphics.Bitmap mono = level >= 2
+                        ? Logo.monogram2(c, name, 420, brand, Logo.ACCENT, fam)
+                        : Logo.monogram(c, name, 420, brand, fam);
                 bm = Logo.renderLevel(c, 1080, name, "", mono, fam, brand, level, variant);
             } else {
                 bm = Logo.renderLevel(c, 1080, name, "", LogoMarks.markFor(field), fam, brand, level, variant);

@@ -183,6 +183,9 @@ public final class Logo {
     }
 
     /** ألوان البالِت — «غير اللون» بيلف عليهم. */
+    /** لون الأكسنت الوحيد في البريميوم (جزء من المونوجرام). */
+    public static final int ACCENT = 0xFFB08D57;
+
     public static final int[] PALETTE = {0xFF2D6CDF, 0xFF0E7C66, 0xFF10243E, 0xFF7C2D12,
             0xFF6D28D9, 0xFFB45309, 0xFF0F766E, 0xFF9D174D};
 
@@ -246,73 +249,58 @@ public final class Logo {
         drawInk(cv, n, size / 2f, top + md + gap + nh / 2f, np);
     }
 
-    /** ١) محترف: تكوين أفقي — علامة على اليمين، فاصل رفيع، والاسم والسطر التحتاني على الشمال. */
+    /** ١) محترف: نفس تكوين البسيط بس منضبط — مارك أصغر، تتبيع أوسع، وزن أهدى، محاذاة بصرية. */
     private static void drawPro(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
                                 Typeface bold, Typeface light, int v) {
         fill(cv, 0xFFFFFFFF);
-        float m = size * 0.085f;
-        float md = size * 0.195f;
-        float gap = size * (0.045f + 0.008f * (v % 3));
-        Paint np = textPaint(0xFF0F172A, bold, size * 0.108f);
-        np.setTextAlign(Paint.Align.RIGHT);
-        np.setLetterSpacing(0.008f);
+        float md = size * (0.132f + 0.006f * (v % 3));
+        Paint np = textPaint(0xFF1F2937, bold, size * 0.109f);
+        np.setLetterSpacing(0.050f);
+        fit(np, n, size * 0.64f);
         String sub = tg == null ? "" : tg.trim();
-        Paint tp = textPaint(0xFF6B7280, light, size * 0.028f);
-        tp.setTextAlign(Paint.Align.RIGHT);
-        tp.setLetterSpacing(0.08f);
-        float ruleX = size - m - md - gap;
-        float avail = ruleX - gap - m;
-        fit(np, n, avail);
-        if (!sub.isEmpty()) fit(tp, sub, avail);
+        Paint tp = textPaint(0xFF6B7280, light, size * 0.026f);
+        tp.setLetterSpacing(0.11f);
+        if (!sub.isEmpty()) fit(tp, sub, size * 0.52f);
         float nh = inkH(np, n);
         float th = sub.isEmpty() ? 0 : inkH(tp, sub);
-        float g2 = size * 0.028f;
-        float blockH = nh + (sub.isEmpty() ? 0 : g2 + th);
-        float cy = size / 2f;
-        mark(cv, mk, size - m - md / 2f, cy, md, brand);
-        Paint rp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        rp.setColor(brand);
-        rp.setAlpha(140);
-        float rh = md * (0.42f + 0.05f * (v % 4));
-        cv.drawRect(ruleX, cy - rh / 2f, ruleX + size * 0.005f, cy + rh / 2f, rp);
-        float top = cy - blockH / 2f;
-        drawInk(cv, n, ruleX - gap, top + nh / 2f, np);
-        if (!sub.isEmpty()) drawInk(cv, sub, ruleX - gap, top + nh + g2 + th / 2f, tp);
+        float g1 = size * (0.095f + 0.006f * (v % 3));
+        float g2 = size * 0.032f;
+        float total = md + g1 + nh + (sub.isEmpty() ? 0 : g2 + th);
+        // توسيط بصري: الكتلة ترفع شوية فوق النص الهندسي
+        float top = (size - total) / 2f - size * 0.018f;
+        mark(cv, mk, size / 2f, top + md / 2f, md, brand);
+        float y = top + md + g1;
+        drawInk(cv, n, size / 2f, y + nh / 2f, np);
+        if (!sub.isEmpty()) drawInk(cv, sub, size / 2f, y + nh + g2 + th / 2f, tp);
     }
 
-    /** ٢) بريميوم: تكوين غير متماثل، وزنين للخط، لمسة لون تانية، وهامش سخي. */
+    /**
+     * ٢) بريميوم: غير متماثل بس متوازن — المارك والاسم على محور واحد على اليمين،
+     * والأكسنت الوحيد هو شرطة المونوجرام نفسها بلون تاني، وهامش سخي وخلفية دافئة.
+     */
     private static void drawPremium(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
                                     Typeface bold, Typeface light, int v) {
         fill(cv, 0xFFF8F6F1);
-        float m = size * 0.115f;
-        float md = size * 0.215f;
-        int accent = 0xFFB08D57;
-        float markBottom = m + md;
-        mark(cv, mk, size - m - md / 2f, m + md / 2f, md, brand);
-
-        Paint np = textPaint(0xFF14110F, bold, size * 0.138f);
+        float m = size * (0.130f + 0.006f * (v % 3));
+        float md = size * 0.225f;
+        float right = size - m;
+        // العلامة: حرفها الأيمن على نفس محور الاسم
+        float markCy = m + md / 2f + size * 0.015f;
+        markRaw(cv, mk, right - md / 2f, markCy, md, brand);
+        Paint np = textPaint(0xFF14110F, bold, size * 0.128f);
         np.setTextAlign(Paint.Align.RIGHT);
-        np.setLetterSpacing(0.004f);
+        np.setLetterSpacing(0.012f);
         fit(np, n, size - m * 2f);
         String sub = tg == null ? "" : tg.trim();
-        Paint tp = textPaint(0xFF6E655C, light, size * 0.027f);
+        Paint tp = textPaint(0xFF6E655C, light, size * 0.025f);
         tp.setTextAlign(Paint.Align.RIGHT);
-        tp.setLetterSpacing(0.10f);
+        tp.setLetterSpacing(0.14f);
         if (!sub.isEmpty()) fit(tp, sub, size - m * 2f);
         float nh = inkH(np, n);
         float th = sub.isEmpty() ? 0 : inkH(tp, sub);
-        float nameCy = size * 0.60f;
-        drawInk(cv, n, size - m, nameCy, np);
-        float subCy = nameCy + nh / 2f + size * 0.050f + th / 2f;
-        if (!sub.isEmpty()) drawInk(cv, sub, size - m, subCy, tp);
-
-        // لمسة اللون التانية: شرطة رأسية بتربط العلامة بالاسم على حرف الصفحة
-        Paint ap = new Paint(Paint.ANTI_ALIAS_FLAG);
-        ap.setColor(accent);
-        float ax = (v % 2 == 0) ? (size - m + size * 0.022f) : (m - size * 0.022f);
-        float ay = markBottom + size * 0.035f;
-        float ah = (nameCy - nh / 2f) - size * 0.035f - ay;
-        if (ah > size * 0.02f) cv.drawRect(ax, ay, ax + size * 0.009f, ay + ah, ap);
+        float nameCy = size - m - (sub.isEmpty() ? 0 : size * 0.035f + th) - nh / 2f;
+        drawInk(cv, n, right, nameCy, np);
+        if (!sub.isEmpty()) drawInk(cv, sub, right, size - m - th / 2f, tp);
     }
 
     private static Paint textPaint(int color, Typeface tf, float size) {
@@ -368,6 +356,27 @@ public final class Logo {
         return n.substring(0, 2).toUpperCase(java.util.Locale.ROOT);
     }
 
+    /** مونوجرام بلونين: الحروف بلون والشرطة اللي تحتها بلون تاني (أكسنت جزء من العلامة نفسها). */
+    public static Bitmap monogram2(Context ctx, String name, int px, int letterColor, int barColor, String family) {
+        Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bm);
+        String ini = initials(name);
+        if (ini.isEmpty()) return bm;
+        Typeface bold = face(ctx, family == null ? "cairo" : family, true);
+        Paint p = textPaint(letterColor, bold, px * 0.72f);
+        fit(p, ini, px * 0.84f);
+        float w = inkW(p, ini);
+        float h = inkH(p, ini);
+        float cy = px * 0.44f;
+        drawInk(cv, ini, px / 2f, cy, p);
+        Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bar.setColor(barColor);
+        float bw = Math.max(px * 0.30f, w * 0.92f);
+        float by = cy + h / 2f + px * 0.10f;
+        cv.drawRect(px / 2f - bw / 2f, by, px / 2f + bw / 2f, by + px * 0.05f, bar);
+        return bm;
+    }
+
     /** بيرسم المونوجرام كصورة شفافة عشان تتحط مكان المارك. */
     public static Bitmap monogram(Context ctx, String name, int px, int color, String family) {
         Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
@@ -387,6 +396,16 @@ public final class Logo {
         float by = cy + h / 2f + px * 0.10f;
         cv.drawRect(px / 2f - bw / 2f, by, px / 2f + bw / 2f, by + px * 0.05f, bar);
         return bm;
+    }
+
+    /** بيرسم المارك بألوانه زي ما هي (من غير تلوين) — للبريميوم اللي الأكسنت جزء منه. */
+    private static void markRaw(Canvas cv, MarkRef mk, float cx, float cy, float d, int fallbackColor) {
+        if (mk == null || mk.model == null) {
+            mark(cv, mk, cx, cy, d, fallbackColor);
+            return;
+        }
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        cv.drawBitmap(mk.model, null, new RectF(cx - d / 2f, cy - d / 2f, cx + d / 2f, cy + d / 2f), p);
     }
 
     private static void mark(Canvas cv, MarkRef mk, float cx, float cy, float d, int color) {
