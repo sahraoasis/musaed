@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">مساعدي</string>
     <string name="tagline">مساعدك الصوتي — أوامر سريعة وذكاء اصطناعي</string>
-    <string name="hint_command">اكتب أمرك أو سؤالك…</string>
+    <string name="hint_command">اكتب أمرك أو سؤالك</string>
     <string name="tap_to_talk">اضغط واتكلم</string>
     <string name="send">إرسال</string>
     <string name="reply">الرد</string>

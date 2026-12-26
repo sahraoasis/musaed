@@ -447,9 +447,13 @@ public class MainActivity extends Activity {
         int active = Ui.color("#2D6CDF");
         int idle = Ui.color("#98A2B3");
         for (int i = 0; i < icons.length; i++) {
-            View ic = findViewById(icons[i]);
+            android.widget.ImageView ic = findViewById(icons[i]);
             TextView tv = findViewById(labels[i]);
-            if (ic != null) ic.setAlpha(i == idx ? 1f : 0.55f);
+            if (ic != null) {
+                ic.setColorFilter(i == idx ? active : idle,
+                        android.graphics.PorterDuff.Mode.SRC_IN);
+                ic.setAlpha(1f);
+            }
             if (tv != null) tv.setTextColor(i == idx ? active : idle);
         }
     }

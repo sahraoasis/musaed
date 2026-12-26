@@ -693,7 +693,7 @@
                 android:layout_width="23dp"
                 android:layout_height="23dp"
                 android:contentDescription="المواقع"
-                android:src="@drawable/ic_globe"/>
+                android:src="@drawable/ic_sites"/>
 
             <TextView
                 android:id="@+id/navSitesText"
