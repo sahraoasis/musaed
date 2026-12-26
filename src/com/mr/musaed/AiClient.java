@@ -230,6 +230,12 @@ public final class AiClient {
     }
 
     private static Reply attempt(String providerId, String key, String model, String question, int readSec) {
+        return attempt(providerId, key, model, question, systemFor(question), readSec);
+    }
+
+    /** محاولة واحدة بنظام مخصص (للوكيل: تعليماته بدل نظام مساعدي الصوتي). */
+    private static Reply attempt(String providerId, String key, String model, String question,
+                                 String system, int readSec) {
         Providers.P p = Providers.get(providerId);
         String cfAccount = null;
         if ("cloudflare".equals(providerId)) {
@@ -259,7 +265,7 @@ public final class AiClient {
                 contents.put(turn);
                 body.put("contents", contents);
                 body.put("systemInstruction", new JSONObject().put("parts",
-                        new JSONArray().put(new JSONObject().put("text", systemFor(question)))));
+                        new JSONArray().put(new JSONObject().put("text", system))));
                 body.put("generationConfig", new JSONObject()
                         .put("temperature", 0.6)
                         .put("maxOutputTokens", 900));
@@ -268,7 +274,7 @@ public final class AiClient {
                 JSONObject body = new JSONObject();
                 body.put("model", model);
                 body.put("max_tokens", 2000);
-                body.put("system", systemFor(question));
+                body.put("system", system);
                 JSONArray msgs = new JSONArray();
                 msgs.put(new JSONObject().put("role", "user").put("content", question));
                 body.put("messages", msgs);
@@ -284,7 +290,7 @@ public final class AiClient {
                 JSONObject body = new JSONObject();
                 body.put("model", model);
                 JSONArray msgs = new JSONArray();
-                msgs.put(new JSONObject().put("role", "system").put("content", systemFor(question)));
+                msgs.put(new JSONObject().put("role", "system").put("content", system));
                 msgs.put(new JSONObject().put("role", "user").put("content", question));
                 body.put("messages", msgs);
                 body.put("temperature", 0.6);
@@ -522,6 +528,23 @@ public final class AiClient {
 
 
     /** قائمة الموديلات المتاحة فعلًا على المزود بالمفتاح بتاعه. */
+    /** طلب بتعليمات نظام مخصصة (وكلاء). */
+    public static Reply askAs(String providerId, String key, String model, String question,
+                              String system, int readSec) {
+        long t0 = System.currentTimeMillis();
+        Reply r = attempt(providerId, key, model, question, system, readSec);
+        if (r.retryable) {
+            try {
+                Thread.sleep(RETRY_DELAY_MS);
+            } catch (InterruptedException ignored) {
+            }
+            r = attempt(providerId, key, model, question, system, readSec);
+            r.retried = true;
+        }
+        r.tookMs = System.currentTimeMillis() - t0;
+        return r;
+    }
+
     public static java.util.List<String> listModels(String providerId, String key) {
         java.util.List<String> out = new java.util.ArrayList<>();
         Providers.P p = Providers.get(providerId);

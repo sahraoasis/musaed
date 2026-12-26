@@ -130,6 +130,8 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, IconStudioActivity.class)));
         findViewById(R.id.btnDesign).setOnClickListener(v ->
                 startActivity(new Intent(this, DesignActivity.class)));
+        findViewById(R.id.btnAgents).setOnClickListener(v ->
+                startActivity(new Intent(this, AgentsActivity.class)));
         updateFilesCount();
         ((TextView) findViewById(R.id.btnWeb)).setText("المواقع");
         findViewById(R.id.btnWeb).setOnClickListener(v ->
@@ -409,7 +411,7 @@ public class MainActivity extends Activity {
         try {
             int n = Library.list(this).size();
             TextView t = findViewById(R.id.tvFilesCount);
-            if (t != null) t.setText(n == 0 ? "" : n + " ملف في المكتبة");
+            if (t != null) t.setText(n == 0 ? "" : n + " ملف");
         } catch (Exception ignored) {
         }
     }

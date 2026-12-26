@@ -239,7 +239,7 @@
                 android:gravity="center"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
-                android:text="استوديو الأيقونات"
+                android:text="أيقونات"
                 android:textColor="@color/primary"
                 android:textSize="12sp"/>
 
@@ -253,6 +253,19 @@
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:text="تصميم"
+                android:textColor="@color/primary"
+                android:textSize="12sp"/>
+
+            <TextView
+                android:id="@+id/btnAgents"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_chip"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="الوكلاء"
                 android:textColor="@color/primary"
                 android:textSize="12sp"/>
 
