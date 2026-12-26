@@ -317,25 +317,33 @@ public final class Agents {
         if (wantsVisual(a, task) && isLogoRequest(task)) {
             String iconKey = Logo.iconFor(task);
             int brand = Logo.colorFor(task);
-            String fam = Logo.familyFor(task);
-            String style = Logo.styleFor(task);
+            String dir = Logo.directionFor(task);
+            boolean said = lower(task).contains("بخط");
+            String fam = said ? Logo.familyFor(task) : Logo.familyForDirection(dir);
             String head = Logo.cutStyleWords(designHeadline(task, Design.guess(task)));
             String sub = Logo.cutStyleWords(designSub(task));
-            boolean circle = !lower(task).contains("مربع");
             String iname = "logo-" + asciiSlug(a) + "-" + stamp() + ".png";
             try {
-                android.graphics.Bitmap bm = Logo.render(c, 1080, head, sub, iconKey, brand, circle, fam, style);
+                // المارك من موديل الصور، وبعدين ينضف: خلفية تشيل، لونين، قص على الحبر
+                LogoGen.Mark mk = LogoGen.make(iconKey, dir, brand);
+                if (!mk.ok || mk.bmp == null) {
+                    out.error = "الموديل مطلعش شكل نضيف يصلح مارك"
+                            + (mk.error == null || mk.error.isEmpty() ? "" : " (" + mk.error + ")")
+                            + " — جرّب تاني بعد دقيقة، أو غيّر وصف النشاط شوية.";
+                    return out;
+                }
+                android.graphics.Bitmap bm = Logo.render(c, 1080, head, sub, mk.bmp, fam, dir, brand);
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
                 bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
                 Library.add(c, iname, "image/png", bos.toByteArray());
                 out.image = iname;
                 out.ok = true;
-                out.text = "لوجو «" + head + "» — " + Logo.styleArabic(style)
-                        + " بخط " + Logo.familyArabic(fam) + " بلون " + Logo.hex(brand) + "."
-                        + " عايز نسخة " + nextStyleHint(style) + "، أو بخط تاني (تجوال/المراعي)، أو بلون تاني؟ قوللي.";
+                out.text = "لوجو «" + head + "» — اتجاه " + Logo.directionArabic(dir)
+                        + " بخط " + Logo.familyArabic(fam) + ". المارك متولّد من الموديل ومتنضف: خلفية متشالة، لون واحد، مقصوص على الحبر."
+                        + " عايز اتجاه تاني (" + nextStyleHint(dir) + ")؟ قوللي.";
                 out.saved = iname;
             } catch (Exception e) {
-                out.error = "مش قادر أرسم اللوجو";
+                out.error = "مش قادر أطلع اللوجو";
             }
             return out;
         }
@@ -401,11 +409,11 @@ public final class Agents {
     }
 
     /** طلب لوجو/شعار؟ اللوجو بيترسم بالكود بالكامل — مفيش موديل صور. */
-    static String nextStyleHint(String style) {
-        if ("wordmark".equals(style)) return "بادج أو مونوجرام أو أفقية";
-        if ("monogram".equals(style)) return "بالاسم كامل أو بادج";
-        if ("badge".equals(style)) return "بالاسم لوحده أو أفقية";
-        return "بالاسم لوحده أو بادج";
+    static String nextStyleHint(String dir) {
+        if ("minimal".equals(dir)) return "هندسي، ختم، خط رفيع";
+        if ("geometric".equals(dir)) return "مينيمال، ختم، خط رفيع";
+        if ("emblem".equals(dir)) return "مينيمال، هندسي، خط رفيع";
+        return "مينيمال، هندسي، ختم";
     }
 
     public static boolean isLogoRequest(String task) {
