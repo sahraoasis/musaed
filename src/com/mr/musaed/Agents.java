@@ -304,6 +304,8 @@ public final class Agents {
 
     public static Run run(Context c, Prefs p, Agent a, String task, boolean firstMessage) {
         Run out = new Run();
+        // طلب لوجو: دايمًا صورة، ومستقل عن نوع الوكيل وعن وجود مفتاح مزود.
+        if (isLogoRequest(task)) return logoRun(c, p, a, task);
         String prov = providerFor(p, a);
         if (prov.isEmpty()) {
             out.error = "مفيش مفتاح مزود — افتح الإعدادات وحط مفتاح (Gemini مجاني).";
@@ -312,88 +314,6 @@ public final class Agents {
         String key = p.apiKey(prov);
         String model = p.model(prov);
         String system = systemFor(a, firstMessage);
-
-        // طلب تصميم/صورة: صورة من الموديل + النص العربي مرسوم بالكود فوقها
-        if (wantsVisual(a, task) && isLogoRequest(task)) {
-            String iconKey = Logo.iconFor(task);
-            int brand = Logo.colorFor(task);
-            String dir = Logo.directionFor(task);
-            boolean said = lower(task).contains("بخط");
-            String fam = said ? Logo.familyFor(task) : Logo.familyForDirection(dir);
-            String head = Logo.cutStyleWords(designHeadline(task, Design.guess(task)));
-            String sub = Logo.cutStyleWords(designSub(task));
-            String iname = "logo-" + asciiSlug(a) + "-" + stamp() + ".png";
-            // المجال من الطلب: هو اللي بيحدد الشكل. لو مش واضح بنسأل المستخدم.
-            String field = LogoMarks.fieldFor(task);
-            if (field == null) {
-                out.ok = true;
-                out.text = "أعرف أعمل اللوجو، بس محتاج أعرف المجال عشان العلامة تبقى ليها معنى:"
-                        + " طبي · أكل ومطاعم · مقاهي · تجزئة · تعليم · سيارات وورش · عقارات · صيدلية ·"
-                        + " حلاقة · جيم · محطة بنزين · تقنية · مالي · شحن ولوجستيات."
-                        + " اكتبلي المجال (مثلًا «مقهى») وأنا أعمل اللوجو فورًا.";
-                return out;
-            }
-            try {
-                String kind = LogoMarks.markFor(field);
-                boolean forceCode = lower(task).contains("بالكود") || lower(task).contains("مرسوم بالكود");
-                // المسار الأساسي: موديل صور من Gemini بيرسم الشكل والاسم العربي في صورة واحدة،
-                // والكود بينضّف بس (خلفية، لون واحد، قص، توسيط). لو المفتاح مش موجود أو النتيجة
-                // مرفوضة، بنرجع للمكتبة المرسومة بالكود من غير ما المستخدم يحس بفشل.
-                android.graphics.Bitmap aiLogo = null;
-                String aiModel = "";
-                String aiNote = "";
-                // مفتاح Gemini بس هو المسموح له بالصور — مفاتيح Groq وغيرها مالهاش توليد صور.
-                if (!forceCode && p.logoAi() && p.hasKey("gemini")) {
-                    LogoAi.Out lo = LogoAi.make(p, p.apiKey("gemini"), head, sub,
-                            LogoAi.fieldEnglish(field), dir, brand);
-                    if (lo.ok && lo.bmp != null) {
-                        aiLogo = lo.bmp;
-                        aiModel = lo.model;
-                    } else if ("no_image_permission".equals(lo.reason)) {
-                        aiNote = "مفتاح Gemini اللي عندك مش مسموح له بتوليد الصور (مفيش موديل صور في قائمة موديلاته)"
-                                + " — عملت اللوجو بالمكتبة المرسومة بالكود. لو فعّلت الصور من Google AI Studio جرّب تاني.";
-                    }
-                }
-                android.graphics.Bitmap bm;
-                if (aiLogo != null) {
-                    bm = LogoAi.finish(aiLogo, 1080);
-                } else {
-                    // احتياطي: المارك من مكتبة الأشكال. الموديل المجاني اختياري بس لو الطلب قال «بالموديل».
-                    boolean useModel = lower(task).contains("بالموديل") || lower(task).contains("موديل الصور");
-                    android.graphics.Bitmap modelMark = null;
-                    if (useModel) {
-                        LogoGen.Mark mk = LogoGen.make(iconKey, dir, brand);
-                        if (mk.ok && mk.bmp != null) modelMark = mk.bmp;
-                    }
-                    bm = modelMark == null
-                            ? Logo.render(c, 1080, head, sub, kind, fam, dir, brand)
-                            : Logo.render(c, 1080, head, sub, modelMark, kind, fam, dir, brand);
-                }
-                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
-                Library.add(c, iname, "image/png", bos.toByteArray());
-                out.image = iname;
-                out.ok = true;
-                if (aiLogo != null) {
-                    out.text = "لوجو «" + head + "» — اتجاه " + Logo.directionArabic(dir)
-                            + " ومجال " + LogoMarks.fieldArabic(field)
-                            + ": الشكل والاسم العربي مرسومين بموديل " + aiModel
-                            + " والكود نضّف الصورة (شال الخلفية، لون واحد، قص، توسيط)."
-                            + " عايز نسخة مرسومة بالكود؟ اكتب «بالكود».";
-                } else {
-                    out.text = (aiNote.isEmpty() ? "" : aiNote + " ")
-                            + "لوجو «" + head + "» — اتجاه " + Logo.directionArabic(dir)
-                            + " بخط " + Logo.familyArabic(fam) + "، والمجال " + LogoMarks.fieldArabic(field)
-                            + " والمارك " + LogoMarks.arabicName(kind)
-                            + " مرسوم بالكود بنسب محسوبة."
-                            + " عايز اتجاه تاني (" + nextStyleHint(dir) + ") أو مارك تاني؟ قوللي.";
-                }
-                out.saved = iname;
-            } catch (Exception e) {
-                out.error = "مش قادر أطلع اللوجو";
-            }
-            return out;
-        }
 
         if (wantsVisual(a, task)) {
             Design.Tpl tpl = Design.guess(task);
@@ -461,6 +381,92 @@ public final class Agents {
         if ("geometric".equals(dir)) return "مينيمال، ختم، خط رفيع";
         if ("emblem".equals(dir)) return "مينيمال، هندسي، خط رفيع";
         return "مينيمال، هندسي، ختم";
+    }
+
+    /**
+     * مسار اللوجو: الاسم حرفيًا زي ما المستخدم كتبه، والمخرج صورة دايمًا.
+     * المجال من الطلب، أو «بدون مجال» = مونوجرام من حروف الاسم، أو سؤال واحد بس.
+     */
+    static Run logoRun(Context c, Prefs p, Agent a, String task) {
+        Run out = new Run();
+        String t = lower(task == null ? "" : task);
+        String raw = task == null ? "" : task.trim();
+        int words = raw.isEmpty() ? 0 : raw.split("\\s+").length;
+        String pending = p.pendingLogoName();
+        boolean answered = words <= 6 && !pending.isEmpty();
+        boolean noField = t.contains("بدون مجال") || t.contains("من غير مجال")
+                || t.contains("بالاسم فقط") || t.contains("بدون علامة") || t.contains("من غير علامة")
+                || t.contains("بدون تخصص") || t.contains("مش عايز مجال");
+
+        String name = LogoName.extract(raw);
+        if (name.isEmpty() && answered) name = pending;
+        if (name.isEmpty()) {
+            out.ok = true;
+            out.text = "اكتب اسم اللوجو زي ما هو — عربي أو إنجليزي — وأنا أعمله صورة.";
+            p.setPendingLogoName("");
+            return out;
+        }
+
+        String field = LogoMarks.fieldFor(raw);
+        if (field == null && !noField) {
+            if (!answered) {
+                p.setPendingLogoName(name);
+                out.ok = true;
+                out.text = "اسم اللوجو: «" + name + "». أعمل العلامة على مجال إيه؟ طبي · أكل · مقاهي · تجزئة ·"
+                        + " تعليم · سيارات · عقارات · صيدلية · حلاقة · جيم · بنزين · تقنية · مالي · لوجستيات."
+                        + " أو قول «بدون مجال» وأعملها مونوجرام من حروف الاسم.";
+                return out;
+            }
+            out.ok = true;
+            out.text = "محتاج المجال أو «بدون مجال» عشان أكمّل لوجو «" + name + "».";
+            return out;
+        }
+
+        String dir = Logo.directionFor(raw);
+        int brand = Logo.colorFor(raw);
+        boolean said = t.contains("بخط");
+        String fam = said ? Logo.familyFor(raw) : Logo.familyForDirection(dir);
+        String sub = Logo.cutStyleWords(designSub(raw));
+        String iname = "logo-" + asciiSlug(a) + "-" + stamp() + ".png";
+        try {
+            android.graphics.Bitmap bm;
+            String how;
+            if (field == null) {
+                android.graphics.Bitmap mono = Logo.monogram(c, name, 420, brand, fam);
+                bm = Logo.render(c, 1080, name, sub, mono, "meem", fam, dir, brand);
+                how = "مونوجرام من حروف الاسم";
+            } else {
+                android.graphics.Bitmap aiLogo = null;
+                String aiModel = "";
+                if (p.logoAi() && p.hasKey("gemini") && !t.contains("بالكود")) {
+                    LogoAi.Out lo = LogoAi.make(p, p.apiKey("gemini"), name, sub,
+                            LogoAi.fieldEnglish(field), dir, brand);
+                    if (lo.ok && lo.bmp != null) {
+                        aiLogo = lo.bmp;
+                        aiModel = lo.model;
+                    }
+                }
+                if (aiLogo != null) {
+                    bm = LogoAi.finish(aiLogo, 1080);
+                    how = "من " + aiModel;
+                } else {
+                    String kind = LogoMarks.markFor(field);
+                    bm = Logo.render(c, 1080, name, sub, kind, fam, dir, brand);
+                    how = "بالمكتبة المرسومة بالكود";
+                }
+            }
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
+            Library.add(c, iname, "image/png", bos.toByteArray());
+            out.image = iname;
+            out.saved = iname;
+            out.ok = true;
+            out.text = "«" + name + "» — اللوجو جاهز " + how + ".";
+            p.setPendingLogoName("");
+        } catch (Exception e) {
+            out.error = "مش قادر أطلع اللوجو";
+        }
+        return out;
     }
 
     public static boolean isLogoRequest(String task) {

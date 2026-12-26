@@ -42,6 +42,15 @@ public class Prefs {
         sp.edit().putString("model_" + id, m == null ? "" : m.trim()).apply();
     }
 
+    public String pendingLogoName() {
+        String v = sp.getString("pending_logo_name", "");
+        return v == null ? "" : v.trim();
+    }
+
+    public void setPendingLogoName(String v) {
+        sp.edit().putString("pending_logo_name", v == null ? "" : v.trim()).apply();
+    }
+
     public boolean logoAi() {
         return sp.getBoolean("logo_ai", true);
     }

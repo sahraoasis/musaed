@@ -52,6 +52,17 @@ public final class LogoAi {
         return "general business";
     }
 
+    /** هل الاسم عربي؟ عشان البرومبت يطلب النص بالخط الصحيح. */
+    static boolean isArabic(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= '\u0600' && c <= '\u06FF') return true;
+            if (Character.isLetter(c)) return false;
+        }
+        return false;
+    }
+
     /** وصف الأسلوب بس — الشكل بيجي من المجال. */
     static String styleWords(String dir) {
         if ("geometric".equals(dir)) return "geometric style built from circles and straight edges, bold solid shapes";
@@ -63,14 +74,20 @@ public final class LogoAi {
     /** البرومبت: الشكل والاسم العربي في نفس المخرج، فلات، خلفية بيضا، متوسّط. */
     public static String prompt(String name, String tagline, String fieldEn, String dir, int brand) {
         StringBuilder b = new StringBuilder();
-        b.append("Design one complete flat vector logo for an Arabic brand. Square canvas, pure white background.\n");
+        boolean ar = isArabic(name);
+        b.append("Design one complete flat vector logo for a brand. Square canvas, pure white background.\n");
         b.append("Business field: ").append(fieldEn).append(".\n");
-        b.append("Brand name in Arabic, spelled exactly: \"").append(name).append("\". ");
-        b.append("Render the Arabic text right to left with correctly joined letterforms, no Latin letters, no misspellings, no extra words.\n");
-        if (tagline != null && !tagline.trim().isEmpty()) {
-            b.append("Smaller Arabic line under the name, spelled exactly: \"").append(tagline.trim()).append("\".\n");
+        if (ar) {
+            b.append("Brand name in Arabic, spelled exactly: \"").append(name).append("\". ");
+            b.append("Render the Arabic text right to left with correctly joined letterforms, no Latin letters, no misspellings, no extra words.\n");
+        } else {
+            b.append("Brand name in Latin letters, spelled exactly: \"").append(name).append("\". ");
+            b.append("Keep the exact spelling and letter case, no translation, no extra words.\n");
         }
-        b.append("Layout: the logo mark above the Arabic name as one centered lockup with generous margins.\n");
+        if (tagline != null && !tagline.trim().isEmpty()) {
+            b.append("Smaller line under the name, spelled exactly: \"").append(tagline.trim()).append("\".\n");
+        }
+        b.append("Layout: the logo mark above the brand name as one centered lockup with generous margins.\n");
         b.append("Mark: one simple symbol that says the business field, not a letter, not a person.\n");
         b.append("Style: ").append(styleWords(dir)).append(".\n");
         b.append("Flat vector only: solid shapes, one flat color ").append(Logo.hex(brand)).append(", ");

@@ -221,6 +221,41 @@ public final class Logo {
     }
 
     /** بيرسم المارك: صورة الموديل لو موجودة، وإلا الشكل الهندسي المرسوم بالكود. */
+    /** حروف الاسم كعلامة (مونوجرام): عربي = أول حرف كبير، لاتيني = أول حرفين أو أول حرف من كلمتين. */
+    public static String initials(String name) {
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty()) return "";
+        boolean arabic = n.charAt(0) >= '\u0600' && n.charAt(0) <= '\u06FF';
+        String[] w = n.split("\\s+");
+        if (arabic) return String.valueOf(n.charAt(0));
+        if (w.length >= 2 && !w[0].isEmpty() && !w[1].isEmpty()) {
+            return ("" + w[0].charAt(0) + w[1].charAt(0)).toUpperCase(java.util.Locale.ROOT);
+        }
+        if (n.length() == 1) return n.toUpperCase(java.util.Locale.ROOT);
+        return n.substring(0, 2).toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** بيرسم المونوجرام كصورة شفافة عشان تتحط مكان المارك. */
+    public static Bitmap monogram(Context ctx, String name, int px, int color, String family) {
+        Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bm);
+        String ini = initials(name);
+        if (ini.isEmpty()) return bm;
+        Typeface bold = face(ctx, family == null ? "cairo" : family, true);
+        Paint p = textPaint(color, bold, px * 0.72f);
+        fit(p, ini, px * 0.84f);
+        float w = inkW(p, ini);
+        float h = inkH(p, ini);
+        float cy = px * 0.44f;
+        drawInk(cv, ini, px / 2f, cy, p);
+        Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bar.setColor(color);
+        float bw = Math.max(px * 0.30f, w * 0.92f);
+        float by = cy + h / 2f + px * 0.10f;
+        cv.drawRect(px / 2f - bw / 2f, by, px / 2f + bw / 2f, by + px * 0.05f, bar);
+        return bm;
+    }
+
     private static void mark(Canvas cv, MarkRef mk, float cx, float cy, float d, int color) {
         if (mk != null && mk.model != null) {
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
