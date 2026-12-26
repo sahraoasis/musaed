@@ -31,7 +31,7 @@ public final class Providers {
             new P("gemini", "Gemini (Google)", "https://generativelanguage.googleapis.com/v1beta/models/",
                     "gemini-3.5-flash-lite", "https://aistudio.google.com/apikey", true),
             new P("groq", "Groq", "https://api.groq.com/openai/v1",
-                    "llama-3.3-70b-versatile", "https://console.groq.com/keys", false),
+                    "openai/gpt-oss-120b", "https://console.groq.com/keys", false),
             new P("openrouter", "OpenRouter", "https://openrouter.ai/api/v1",
                     "google/gemma-4-31b-it:free", "https://openrouter.ai/keys", false),
             new P("mistral", "Mistral", "https://api.mistral.ai/v1",

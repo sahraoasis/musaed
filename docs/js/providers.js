@@ -276,3 +276,47 @@ async function askGemini(key, chosen, question, timeoutMs, opts) {
   }
   return last || { ok: false, error: 'فشل الطلب' };
 }
+
+/** قائمة الموديلات المتاحة فعلًا بالمفتاح. */
+export async function listModels(providerId, key) {
+  const p = byId(providerId);
+  let k = key;
+  let url;
+  const headers = {};
+  if (p.gemini) {
+    url = 'https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(k);
+  } else if (p.anthropic) {
+    url = 'https://api.anthropic.com/v1/models?limit=100';
+    headers['x-api-key'] = k;
+    headers['anthropic-version'] = ANTHROPIC_VERSION;
+    headers['anthropic-dangerous-direct-browser-access'] = 'true';
+  } else if (p.cloudflare) {
+    const cf = splitCloudflare(k);
+    if (!cf) return [];
+    url = 'https://api.cloudflare.com/client/v4/accounts/' + cf.account + '/ai/models/search?per_page=100';
+    headers.Authorization = 'Bearer ' + cf.token;
+  } else {
+    url = p.url + '/models';
+    headers.Authorization = 'Bearer ' + k;
+    if (p.id === 'github') {
+      headers.Accept = 'application/vnd.github+json';
+      headers['X-GitHub-Api-Version'] = '2022-11-28';
+    }
+  }
+  try {
+    const res = await fetchWithTimeout(url, { headers }, 20000);
+    if (!res.ok) return [];
+    const json = await res.json();
+    if (p.gemini) {
+      return (json.models || [])
+        .filter(m => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, '')).filter(Boolean).sort();
+    }
+    if (p.anthropic) return (json.data || []).map(m => m.id).filter(Boolean).sort();
+    if (p.cloudflare) return (json.result || []).map(m => m.name).filter(Boolean).sort();
+    const arr = json.data || json.models || [];
+    return arr.map(m => m.id || m.name).filter(Boolean).sort();
+  } catch (e) {
+    return [];
+  }
+}

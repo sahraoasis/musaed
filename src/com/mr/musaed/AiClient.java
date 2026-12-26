@@ -482,6 +482,10 @@ public final class AiClient {
             case 401:
                 return "المفتاح غلط أو مش مفعّل — راجع المفتاح في الإعدادات.";
             case 402:
+                if ("mistral".equals(p.id)) {
+                    return "حساب Mistral مفيهوش رصيد متاح. الطبقة المجانية بتحتاج تحقق برقم الموبايل من "
+                            + "console.mistral.ai (Workspace ← Billing) وبعدها بيفتح الاستخدام المجاني.";
+                }
                 return "الرصيد خلص عند " + p.label + " — اشحن المحفظة أو غيّر المزود.";
             case 403:
                 if ("github".equals(p.id)) {
@@ -513,6 +517,105 @@ public final class AiClient {
             default:
                 if (code >= 500) return "سيرفر " + p.label + " مش متاح دلوقتي — جرب تاني.";
                 return "خطأ HTTP " + code + (msg == null ? "" : (": " + trim(msg, 120)));
+        }
+    }
+
+
+    /** قائمة الموديلات المتاحة فعلًا على المزود بالمفتاح بتاعه. */
+    public static java.util.List<String> listModels(String providerId, String key) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        Providers.P p = Providers.get(providerId);
+        String cfAccount = null;
+        if ("cloudflare".equals(providerId)) {
+            String[] cf = splitCloudflare(key);
+            if (cf == null) return out;
+            cfAccount = cf[0];
+            key = cf[1];
+        }
+        try {
+            String url;
+            Map<String, String> h = new HashMap<>();
+            if (p.gemini) {
+                url = "https://generativelanguage.googleapis.com/v1beta/models?key=" + key;
+            } else if (p.anthropic) {
+                url = "https://api.anthropic.com/v1/models?limit=100";
+                h.put("x-api-key", key);
+                h.put("anthropic-version", ANTHROPIC_VERSION);
+            } else if ("cloudflare".equals(providerId)) {
+                url = "https://api.cloudflare.com/client/v4/accounts/" + cfAccount + "/ai/models/search?per_page=100";
+                h.put("Authorization", "Bearer " + key);
+            } else {
+                url = p.url + "/models";
+                h.put("Authorization", "Bearer " + key);
+                if ("github".equals(providerId)) {
+                    h.put("Accept", "application/vnd.github+json");
+                    h.put("X-GitHub-Api-Version", "2022-11-28");
+                }
+            }
+            String body = httpGet(url, h);
+            if (body == null) return out;
+            JSONObject j = new JSONObject(body);
+            if (p.gemini) {
+                JSONArray arr = j.optJSONArray("models");
+                for (int i = 0; arr != null && i < arr.length(); i++) {
+                    JSONObject m = arr.optJSONObject(i);
+                    if (m == null) continue;
+                    JSONArray methods = m.optJSONArray("supportedGenerationMethods");
+                    boolean gen = methods == null;
+                    for (int k = 0; methods != null && k < methods.length(); k++) {
+                        if ("generateContent".equals(methods.optString(k))) gen = true;
+                    }
+                    if (!gen) continue;
+                    String name = m.optString("name", "").replaceFirst("^models/", "");
+                    if (!name.isEmpty()) out.add(name);
+                }
+            } else if (p.anthropic) {
+                JSONArray arr = j.optJSONArray("data");
+                for (int i = 0; arr != null && i < arr.length(); i++) {
+                    JSONObject m = arr.optJSONObject(i);
+                    if (m != null && !m.optString("id", "").isEmpty()) out.add(m.optString("id"));
+                }
+            } else if ("cloudflare".equals(providerId)) {
+                JSONArray arr = j.optJSONArray("result");
+                for (int i = 0; arr != null && i < arr.length(); i++) {
+                    JSONObject m = arr.optJSONObject(i);
+                    if (m != null && !m.optString("name", "").isEmpty()) out.add(m.optString("name"));
+                }
+            } else {
+                JSONArray arr = j.optJSONArray("data");
+                if (arr == null) arr = j.optJSONArray("models");
+                for (int i = 0; arr != null && i < arr.length(); i++) {
+                    JSONObject m = arr.optJSONObject(i);
+                    if (m == null) continue;
+                    String id = m.optString("id", m.optString("name", ""));
+                    if (!id.isEmpty()) out.add(id);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    private static String httpGet(String url, Map<String, String> headers) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(CONNECT_MS);
+            c.setReadTimeout(30000);
+            for (Map.Entry<String, String> e : headers.entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
+            c.setRequestProperty("User-Agent", "Musaed/1.0 (Android)");
+            int code = c.getResponseCode();
+            java.io.InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            if (is == null) return null;
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+            is.close();
+            c.disconnect();
+            return code >= 400 ? null : new String(bos.toByteArray(), "UTF-8");
+        } catch (Exception e) {
+            return null;
         }
     }
 

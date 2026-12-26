@@ -278,6 +278,43 @@ public class SettingsActivity extends Activity {
                 });
             });
             actions.addView(test);
+
+            TextView fetch = button("جيب الموديلات", Ui.color("#2D6CDF"));
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            flp.setMarginStart(Ui.dp(this, 8));
+            fetch.setLayoutParams(flp);
+            fetch.setOnClickListener(v -> {
+                String typed = keyField.getText().toString().trim();
+                final String key = typed.isEmpty() ? prefs.apiKey(prov.id) : typed;
+                if (key.isEmpty()) {
+                    testOut.setTextColor(Ui.color("#E5484D"));
+                    testOut.setText("حط المفتاح الأول.");
+                    return;
+                }
+                testOut.setTextColor(Ui.color("#667085"));
+                testOut.setText("بجيب الموديلات…");
+                pool.execute(() -> {
+                    final java.util.List<String> list = AiClient.listModels(prov.id, key);
+                    ui.post(() -> {
+                        if (list.isEmpty()) {
+                            testOut.setTextColor(Ui.color("#E5484D"));
+                            testOut.setText("مش قادر أجيب الموديلات — المفتاح مش متاح له القائمة، "
+                                    + "أو الصلاحية ناقصة. جرّب «اختبار» وشوف الخطأ.");
+                            return;
+                        }
+                        testOut.setTextColor(Ui.color("#12B886"));
+                        testOut.setText("لقيت " + list.size() + " موديل متاح — اختار واحد.");
+                        Ui.choose(this, "موديلات " + prov.label, list, idx -> {
+                            String m = list.get(idx);
+                            modelField.setText(m);
+                            prefs.setModel(prov.id, m);
+                            Ui.toast(this, "الموديل: " + m);
+                        });
+                    });
+                });
+            });
+            actions.addView(fetch);
             c.addView(actions);
 
             testOut.setPadding(0, Ui.dp(this, 8), 0, 0);

@@ -1,6 +1,6 @@
 import { PROVIDERS, byId, ask } from './providers.js';
 import { runEnsemble, ensembleAvailable, readyProviders, isArtifactRequest } from './ensemble.js';
-import { needsClarification } from './providers.js';
+import { needsClarification, listModels } from './providers.js';
 import { runCommand } from './commands.js';
 import { detectTable, detectOrBuild, tableCsv } from './table.js';
 import { applySpec } from './sheet.js';
@@ -205,12 +205,43 @@ function renderProviders() {
     link.href = p.keyUrl; link.target = '_blank'; link.rel = 'noopener';
     link.textContent = 'مكان المفتاح';
     link.style.textDecoration = 'none';
-    actions.appendChild(testBtn); actions.appendChild(link);
+    const fetchBtn = document.createElement('button');
+    fetchBtn.className = 'btn ghost';
+    fetchBtn.textContent = 'جيب الموديلات';
+    actions.appendChild(testBtn); actions.appendChild(fetchBtn); actions.appendChild(link);
     box.appendChild(actions);
 
     const st = document.createElement('div');
     st.className = 'p-status';
     box.appendChild(st);
+
+    fetchBtn.onclick = async () => {
+      const k = (key.value || state.keys[p.id] || '').trim();
+      if (!k) { st.className = 'p-status err'; st.textContent = 'حط المفتاح الأول.'; return; }
+      st.className = 'p-status'; st.textContent = 'بجيب الموديلات…';
+      const list = await listModels(p.id, k);
+      if (!list.length) {
+        st.className = 'p-status err';
+        st.textContent = 'مش قادر أجيب الموديلات — المفتاح مش متاح له القائمة، أو الصلاحية ناقصة.';
+        return;
+      }
+      st.className = 'p-status ok';
+      st.textContent = 'لقيت ' + list.length + ' موديل — اختار واحد.';
+      const sel = document.createElement('select');
+      sel.className = 'model-select';
+      list.forEach(m => {
+        const o = document.createElement('option');
+        o.value = m; o.textContent = m;
+        sel.appendChild(o);
+      });
+      sel.onchange = () => {
+        state.models[p.id] = sel.value;
+        model.value = sel.value;
+        saveState();
+        toast('الموديل: ' + sel.value);
+      };
+      box.appendChild(sel);
+    };
 
     testBtn.onclick = async () => {
       const k = (key.value || state.keys[p.id] || '').trim();
