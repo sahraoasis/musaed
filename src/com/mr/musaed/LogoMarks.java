@@ -34,6 +34,26 @@ public final class LogoMarks {
         return "مش محدد";
     }
 
+
+    /** وصف قصير للمجال بيتحط تحت الاسم في المستويات الأعلى. */
+    public static String fieldDescriptor(String f) {
+        if ("medical".equals(f)) return "رعاية طبية";
+        if ("food".equals(f)) return "مطعم";
+        if ("coffee".equals(f)) return "قهوة مختصة";
+        if ("retail".equals(f)) return "متجر";
+        if ("education".equals(f)) return "تعليم";
+        if ("auto".equals(f)) return "صيانة سيارات";
+        if ("realestate".equals(f)) return "عقارات";
+        if ("pharmacy".equals(f)) return "صيدلية";
+        if ("barber".equals(f)) return "حلاقة";
+        if ("gym".equals(f)) return "لياقة ورياضة";
+        if ("fuel".equals(f)) return "محطة وقود";
+        if ("tech".equals(f)) return "تقنية";
+        if ("finance".equals(f)) return "محاسبة وتمويل";
+        if ("logistics".equals(f)) return "شحن وتوصيل";
+        return "";
+    }
+
     /** المجال من نص الطلب. بيرجع null لو مش معروف — ساعتها بنسأل المستخدم. */
     public static String fieldFor(String task) {
         String t = task == null ? "" : task.toLowerCase(java.util.Locale.ROOT);

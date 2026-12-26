@@ -153,6 +153,7 @@ public final class Logo {
     static final class MarkRef {
         final Bitmap model;
         final String kind;
+        boolean mono;
         MarkRef(Bitmap model, String kind) { this.model = model; this.kind = kind; }
     }
 
@@ -219,6 +220,14 @@ public final class Logo {
         return renderLevel(ctx, size, name, tagline, new MarkRef(markBitmap, "meem"), family, brand, level, variant);
     }
 
+    /** نفس اللي فوق، بس بتقول إن المارك مونوجرام — فالشرطة بترسم في التكوين بعرض الاسم بالظبط. */
+    public static Bitmap renderLevelMono(Context ctx, int size, String name, String tagline, Bitmap letters,
+                                         String family, int brand, int level, int variant) {
+        MarkRef mk = new MarkRef(letters, "meem");
+        mk.mono = true;
+        return renderLevel(ctx, size, name, tagline, mk, family, brand, level, variant);
+    }
+
     static Bitmap renderLevel(Context ctx, int size, String n0, String t0, MarkRef mk,
                               String family, int brand, int level, int variant) {
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -249,58 +258,76 @@ public final class Logo {
         drawInk(cv, n, size / 2f, top + md + gap + nh / 2f, np);
     }
 
-    /** ١) محترف: نفس تكوين البسيط بس منضبط — مارك أصغر، تتبيع أوسع، وزن أهدى، محاذاة بصرية. */
+    /**
+     * ١) محترف: هرم واضح مارك ← اسم ← سطر وصفي، بمسافات متناسبة، والاسم أكبر من المارك.
+     * ولو المارك مونوجرام: شرطته بتترسم في التكوين بعرض الاسم بالظبط عشان تربط الاتنين.
+     */
     private static void drawPro(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
                                 Typeface bold, Typeface light, int v) {
         fill(cv, 0xFFFFFFFF);
-        float md = size * (0.132f + 0.006f * (v % 3));
-        Paint np = textPaint(0xFF1F2937, bold, size * 0.109f);
-        np.setLetterSpacing(0.050f);
-        fit(np, n, size * 0.64f);
+        float md = size * (0.150f + 0.004f * (v % 3));
+        Paint np = textPaint(0xFF111827, bold, size * 0.138f);
+        np.setLetterSpacing(0.026f);
+        fit(np, n, size * 0.74f);
         String sub = tg == null ? "" : tg.trim();
-        Paint tp = textPaint(0xFF6B7280, light, size * 0.026f);
-        tp.setLetterSpacing(0.11f);
-        if (!sub.isEmpty()) fit(tp, sub, size * 0.52f);
+        Paint tp = textPaint(0xFF6B7280, light, size * 0.029f);
+        tp.setLetterSpacing(0.14f);
+        if (!sub.isEmpty()) fit(tp, sub, size * 0.56f);
+        float nw = inkW(np, n);
         float nh = inkH(np, n);
         float th = sub.isEmpty() ? 0 : inkH(tp, sub);
-        float g1 = size * (0.095f + 0.006f * (v % 3));
-        float g2 = size * 0.032f;
-        float total = md + g1 + nh + (sub.isEmpty() ? 0 : g2 + th);
-        // توسيط بصري: الكتلة ترفع شوية فوق النص الهندسي
-        float top = (size - total) / 2f - size * 0.018f;
+        float barH = mk != null && mk.mono ? size * 0.006f : 0f;
+        float g1 = size * 0.062f;
+        float gb = mk != null && mk.mono ? size * 0.030f : 0f;
+        float g2 = sub.isEmpty() ? 0 : size * 0.036f;
+        float total = md + g1 + barH + gb + nh + g2 + th;
+        float top = (size - total) / 2f - size * 0.012f;
         mark(cv, mk, size / 2f, top + md / 2f, md, brand);
         float y = top + md + g1;
+        if (barH > 0) {
+            Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bp.setColor(brand);
+            cv.drawRect(size / 2f - nw / 2f, y, size / 2f + nw / 2f, y + barH, bp);
+            y += barH + gb;
+        }
         drawInk(cv, n, size / 2f, y + nh / 2f, np);
         if (!sub.isEmpty()) drawInk(cv, sub, size / 2f, y + nh + g2 + th / 2f, tp);
     }
 
     /**
-     * ٢) بريميوم: غير متماثل بس متوازن — المارك والاسم على محور واحد على اليمين،
-     * والأكسنت الوحيد هو شرطة المونوجرام نفسها بلون تاني، وهامش سخي وخلفية دافئة.
+     * ٢) بريميوم: نفس هرم المحترف بس أهدى وأفخم — خلفية دافئة، مارك أصغر، اسم أكبر
+     * بتباعد أوسع، وصف أخف، والشرطة رفيعة بلون الأكسنت، وهامش أكبر حوالين الكتلة.
      */
     private static void drawPremium(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
                                     Typeface bold, Typeface light, int v) {
         fill(cv, 0xFFF8F6F1);
-        float m = size * (0.130f + 0.006f * (v % 3));
-        float md = size * 0.225f;
-        float right = size - m;
-        // العلامة: حرفها الأيمن على نفس محور الاسم
-        float markCy = m + md / 2f + size * 0.015f;
-        markRaw(cv, mk, right - md / 2f, markCy, md, brand);
-        Paint np = textPaint(0xFF14110F, bold, size * 0.128f);
-        np.setTextAlign(Paint.Align.RIGHT);
-        np.setLetterSpacing(0.012f);
-        fit(np, n, size - m * 2f);
+        float md = size * ((mk != null && mk.mono ? 0.128f : 0.152f) + 0.004f * (v % 3));
+        Paint np = textPaint(0xFF14110F, bold, size * 0.166f);
+        np.setLetterSpacing(0.040f);
+        fit(np, n, size * 0.70f);
         String sub = tg == null ? "" : tg.trim();
-        Paint tp = textPaint(0xFF6E655C, light, size * 0.025f);
-        tp.setTextAlign(Paint.Align.RIGHT);
-        tp.setLetterSpacing(0.14f);
-        if (!sub.isEmpty()) fit(tp, sub, size - m * 2f);
+        Paint tp = textPaint(0xFF6E655C, light, size * 0.031f);
+        tp.setLetterSpacing(0.22f);
+        if (!sub.isEmpty()) fit(tp, sub, size * 0.50f);
+        float nw = inkW(np, n);
         float nh = inkH(np, n);
         float th = sub.isEmpty() ? 0 : inkH(tp, sub);
-        float nameCy = size - m - (sub.isEmpty() ? 0 : size * 0.035f + th) - nh / 2f;
-        drawInk(cv, n, right, nameCy, np);
-        if (!sub.isEmpty()) drawInk(cv, sub, right, size - m - th / 2f, tp);
+        float barH = mk != null && mk.mono ? size * 0.0045f : 0f;
+        float g1 = size * 0.070f;
+        float gb = mk != null && mk.mono ? size * 0.038f : 0f;
+        float g2 = sub.isEmpty() ? 0 : size * 0.042f;
+        float total = md + g1 + barH + gb + nh + g2 + th;
+        float top = (size - total) / 2f - size * 0.010f;
+        mark(cv, mk, size / 2f, top + md / 2f, md, brand);
+        float y = top + md + g1;
+        if (barH > 0) {
+            Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bp.setColor(ACCENT);
+            cv.drawRect(size / 2f - nw / 2f, y, size / 2f + nw / 2f, y + barH, bp);
+            y += barH + gb;
+        }
+        drawInk(cv, n, size / 2f, y + nh / 2f, np);
+        if (!sub.isEmpty()) drawInk(cv, sub, size / 2f, y + nh + g2 + th / 2f, tp);
     }
 
     private static Paint textPaint(int color, Typeface tf, float size) {
@@ -354,6 +381,19 @@ public final class Logo {
         }
         if (n.length() == 1) return n.toUpperCase(java.util.Locale.ROOT);
         return n.substring(0, 2).toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** حروف المونوجرام بس (من غير الشرطة) — المستويات المحترف/بريميوم بيرسموا الشرطة بعرض الاسم. */
+    public static Bitmap monogramLetters(Context ctx, String name, int px, int color, String family) {
+        Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bm);
+        String ini = initials(name);
+        if (ini.isEmpty()) return bm;
+        Typeface bold = face(ctx, family == null ? "cairo" : family, true);
+        Paint p = textPaint(color, bold, px * 0.72f);
+        fit(p, ini, px * 0.84f);
+        drawInk(cv, ini, px / 2f, px / 2f, p);
+        return bm;
     }
 
     /** مونوجرام بلونين: الحروف بلون والشرطة اللي تحتها بلون تاني (أكسنت جزء من العلامة نفسها). */
