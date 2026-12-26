@@ -96,7 +96,8 @@ public class SitesActivity extends Activity {
         dg.setColor(0xFF12B886);
         dot.setBackground(dg);
         footer.addView(dot, new LinearLayout.LayoutParams(Ui.dp(this, 8), Ui.dp(this, 8)));
-        TextView f = tv(prefs.webAds() ? "حجب الإعلانات شغال · ٥ مواقع جاهزة" : "حجب الإعلانات مقفول · ٥ مواقع جاهزة",
+        TextView f = tv((prefs.webAds() ? "حجب الإعلانات شغال · " : "حجب الإعلانات مقفول · ")
+                        + Sites.all(prefs).size() + " موقع جاهز",
                 11.5f, Ui.color("#475467"), false);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -107,10 +108,52 @@ public class SitesActivity extends Activity {
         return root;
     }
 
+    private View sectionHead(String title, String subtitle) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 6);
+        lp.bottomMargin = Ui.dp(this, 8);
+        box.setLayoutParams(lp);
+        box.addView(tv(title, 16f, Ui.color("#101828"), true));
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView st = tv(subtitle, 11.5f, Ui.color("#667085"), false);
+            st.setPadding(0, Ui.dp(this, 3), 0, 0);
+            box.addView(st);
+        }
+        return box;
+    }
+
     private void render() {
         if (list == null) return;
         list.removeAllViews();
-        for (final Sites.Site s : Sites.all(prefs)) {
+        java.util.List<Sites.Site> allSites = Sites.all(prefs);
+        for (String[] sec : Sites.SECTIONS) {
+            boolean any = false;
+            for (Sites.Site x : allSites) {
+                if (sec[0].equals(x.section)) {
+                    any = true;
+                    break;
+                }
+            }
+            if (!any) continue;
+            list.addView(sectionHead(sec[1], sec[2]));
+            if (Sites.SEC_VIDEO.equals(sec[0])) {
+                TextView helper = tv("مساعد الوصف العربي ↗", 12.5f, 0xFFFFFFFF, true);
+                helper.setGravity(Gravity.CENTER);
+                helper.setBackground(Ui.round(0xFF2D6CDF, 14f, this));
+                helper.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+                LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                hlp.bottomMargin = Ui.dp(this, 10);
+                helper.setLayoutParams(hlp);
+                helper.setOnClickListener(v -> startActivity(
+                        new Intent(this, PromptActivity.class)));
+                list.addView(helper);
+            }
+            for (final Sites.Site s : allSites) {
+                if (!sec[0].equals(s.section)) continue;
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.HORIZONTAL);
             card.setGravity(Gravity.CENTER_VERTICAL);
@@ -138,9 +181,20 @@ public class SitesActivity extends Activity {
             mlp.setMarginStart(Ui.dp(this, 12));
             mid.setLayoutParams(mlp);
             mid.addView(tv(s.name, 15.5f, Ui.color("#101828"), true));
+            if (s.desc != null && !s.desc.isEmpty()) {
+                TextView d = tv(s.desc, 11.5f, Ui.color("#667085"), false);
+                d.setPadding(0, Ui.dp(this, 3), 0, 0);
+                mid.addView(d);
+            }
+            if (s.arabic != null && !s.arabic.isEmpty()) {
+                boolean okA = s.arabic.contains("✓");
+                TextView ar = tv(s.arabic, 11f, Ui.color(okA ? "#0F7B4F" : "#8A5A00"), false);
+                ar.setPadding(0, Ui.dp(this, 4), 0, 0);
+                mid.addView(ar);
+            }
             boolean signed = signedIn(s);
-            TextView st = tv(signed ? "مسجل دخول ✓" : "تسجيل دخول مرة واحدة", 11.5f,
-                    Ui.color(signed ? "#12B886" : "#667085"), false);
+            TextView st = tv(signed ? "مسجل دخول ✓" : "تسجيل دخول مرة واحدة", 11f,
+                    Ui.color(signed ? "#12B886" : "#98A2B3"), false);
             st.setPadding(0, Ui.dp(this, 3), 0, 0);
             mid.addView(st);
             card.addView(mid);
@@ -168,6 +222,7 @@ public class SitesActivity extends Activity {
                 });
             }
             list.addView(card);
+            }
         }
 
         // كارت «أضف موقع»

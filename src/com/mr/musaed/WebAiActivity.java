@@ -180,6 +180,19 @@ public class WebAiActivity extends Activity {
         chromeBtn.setLayoutParams(chlp);
         top.addView(chromeBtn);
 
+        if (site != null && Sites.SEC_VIDEO.equals(site.section)) {
+            TextView promptChip = tv("وصف عربي", 11.5f, Ui.color("#2D6CDF"), true);
+            promptChip.setGravity(Gravity.CENTER);
+            promptChip.setBackground(Ui.round(0xFFFFF7E6, 12f, this));
+            promptChip.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6));
+            LinearLayout.LayoutParams pclp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pclp.setMarginEnd(Ui.dp(this, 8));
+            promptChip.setLayoutParams(pclp);
+            promptChip.setOnClickListener(v -> startActivity(new Intent(this, PromptActivity.class)));
+            top.addView(promptChip);
+        }
+
         TextView menuBtn = tv("⋮", 20f, Ui.color("#2D6CDF"), false);
         menuBtn.setGravity(Gravity.CENTER);
         menuBtn.setBackground(Ui.round(0xFFF2F5FB, 12f, this));
