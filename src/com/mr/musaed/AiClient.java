@@ -20,6 +20,7 @@ public final class AiClient {
         public boolean fallbackModel;
         public int httpCode;
         public String modelUsed = "";
+        public boolean truncated;
         public long tookMs;
     }
 
@@ -230,12 +231,17 @@ public final class AiClient {
     }
 
     private static Reply attempt(String providerId, String key, String model, String question, int readSec) {
-        return attempt(providerId, key, model, question, systemFor(question), readSec);
+        return attempt(providerId, key, model, question, systemFor(question), readSec, 900);
     }
 
     /** محاولة واحدة بنظام مخصص (للوكيل: تعليماته بدل نظام مساعدي الصوتي). */
     private static Reply attempt(String providerId, String key, String model, String question,
                                  String system, int readSec) {
+        return attempt(providerId, key, model, question, system, readSec, 900);
+    }
+
+    private static Reply attempt(String providerId, String key, String model, String question,
+                                 String system, int readSec, int maxTokens) {
         Providers.P p = Providers.get(providerId);
         String cfAccount = null;
         if ("cloudflare".equals(providerId)) {
@@ -268,12 +274,12 @@ public final class AiClient {
                         new JSONArray().put(new JSONObject().put("text", system))));
                 body.put("generationConfig", new JSONObject()
                         .put("temperature", 0.6)
-                        .put("maxOutputTokens", 900));
+                        .put("maxOutputTokens", maxTokens));
                 res = Http.post(url, body.toString(), null, CONNECT_MS, readMs, totalMs);
             } else if (p.anthropic) {
                 JSONObject body = new JSONObject();
                 body.put("model", model);
-                body.put("max_tokens", 2000);
+                body.put("max_tokens", maxTokens);
                 body.put("system", system);
                 JSONArray msgs = new JSONArray();
                 msgs.put(new JSONObject().put("role", "user").put("content", question));
@@ -294,7 +300,7 @@ public final class AiClient {
                 msgs.put(new JSONObject().put("role", "user").put("content", question));
                 body.put("messages", msgs);
                 body.put("temperature", 0.6);
-                body.put("max_tokens", 900);
+                body.put("max_tokens", maxTokens);
                 Map<String, String> h = new HashMap<>();
                 h.put("Authorization", "Bearer " + key);
                 if ("github".equals(providerId)) {
@@ -355,6 +361,7 @@ public final class AiClient {
                         if (sb.length() > 0) text = sb.toString();
                     }
                     String fin = c0.optString("finishReason", "");
+                    if ("MAX_TOKENS".equals(fin)) out.truncated = true;
                     if ("SAFETY".equals(fin) || "PROHIBITED_CONTENT".equals(fin)) {
                         blockReason = "المزود رفض يرد على السؤال ده — جرّب تصيغه بطريقة تانية.";
                     }
@@ -369,6 +376,7 @@ public final class AiClient {
                 text = parseAnthropic(j);
                 if (text == null) {
                     String stop = j.optString("stop_reason", "");
+                    if ("max_tokens".equals(stop)) out.truncated = true;
                     if ("refusal".equals(stop)) {
                         blockReason = "المزود رفض يرد على السؤال ده — جرّب تصيغه بطريقة تانية.";
                     }
@@ -385,6 +393,7 @@ public final class AiClient {
                             text = msg.optString("reasoning", "");
                         }
                     }
+                    if ("length".equals(c0.optString("finish_reason", ""))) out.truncated = true;
                     if (text == null) {
                         String t = c0.optString("text", "");
                         if (!t.trim().isEmpty()) text = t;
@@ -531,14 +540,20 @@ public final class AiClient {
     /** طلب بتعليمات نظام مخصصة (وكلاء). */
     public static Reply askAs(String providerId, String key, String model, String question,
                               String system, int readSec) {
+        return askAs(providerId, key, model, question, system, readSec, 900);
+    }
+
+    /** طلب بتعليمات نظام مخصصة وسقف توكنز (الوكلاء محتاجين سقف أعلى). */
+    public static Reply askAs(String providerId, String key, String model, String question,
+                              String system, int readSec, int maxTokens) {
         long t0 = System.currentTimeMillis();
-        Reply r = attempt(providerId, key, model, question, system, readSec);
+        Reply r = attempt(providerId, key, model, question, system, readSec, maxTokens);
         if (r.retryable) {
             try {
                 Thread.sleep(RETRY_DELAY_MS);
             } catch (InterruptedException ignored) {
             }
-            r = attempt(providerId, key, model, question, system, readSec);
+            r = attempt(providerId, key, model, question, system, readSec, maxTokens);
             r.retried = true;
         }
         r.tookMs = System.currentTimeMillis() - t0;

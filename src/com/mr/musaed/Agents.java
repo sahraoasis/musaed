@@ -55,7 +55,8 @@ public final class Agents {
                         + "قول «الكود ده محتاج تجربة على جهازك».", "gemini"));
         out.add(make("writer", "كاتب", "كاتب محتوى ومحرر عربي", "✍️",
                 "أنت كاتب محتوى عربي. بتكتب نص واضح ومباشر بدون حشو، بجمل قصيرة. "
-                        + "بتحافظ على اللهجة اللي يطلبها المستخدم. ما تنسبش كلام لحد مش موثّق.", "gemini"));
+                        + "بتحافظ على اللهجة اللي يطلبها المستخدم. ما تنسبش كلام لحد مش موثّق، "
+                        + "وما تختلقش معلومات أو مصادر أو أرقام.", "gemini"));
         return out;
     }
 
@@ -144,6 +145,10 @@ public final class Agents {
         sp(c).edit().remove("chat_" + id).apply();
     }
 
+    static String stamp() {
+        return new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
+    }
+
     public static String newId() {
         return "ag" + System.currentTimeMillis();
     }
@@ -229,7 +234,13 @@ public final class Agents {
         public String text = "";
         public String error = "";
         public String saved = "";
+        public boolean truncated;
+        public Agent agent;
+        public String task = "";
     }
+
+    /** سقف توكنز أعلى للوكلاء (المهام الطويلة كانت بتتقصّ على ٩٠٠). */
+    public static final int AGENT_MAX_TOKENS = 3000;
 
     /** ينفّذ مهمة الوكيل ويحفظ الناتج في مكتبة الملفات تلقائيًا. */
     public static Run run(Context c, Prefs p, Agent a, String task) {
@@ -242,13 +253,22 @@ public final class Agents {
         String key = p.apiKey(prov);
         String model = p.model(prov);
         AiClient.Reply r = AiClient.askAs(prov, key, model, promptFor(a, task), systemFor(a),
-                p.aiTimeoutSec());
+                p.aiTimeoutSec(), AGENT_MAX_TOKENS);
         if (!r.ok) {
             out.error = r.error == null || r.error.isEmpty() ? "المزود مردّش" : r.error;
             return out;
         }
+        String body = r.text == null ? "" : r.text.trim();
+        if (body.isEmpty()) {
+            out.error = "المزود رجّع رد فاضي — جرّب تاني أو غيّر الموديل من الإعدادات.";
+            return out;
+        }
         out.ok = true;
-        out.text = r.text == null ? "" : r.text.trim();
+        out.text = body;
+        out.truncated = r.truncated;
+        if (r.truncated) {
+            out.text = out.text + "\n\n[الرد اتقصّ عند حد المزود — ابعت «كمّل» وأكمل من هنا.]";
+        }
         out.saved = fileOutput(c, a, task, out.text);
         return out;
     }
@@ -257,7 +277,7 @@ public final class Agents {
     static String fileOutput(Context c, Agent a, String task, String text) {
         try {
             String slug = a.name.replaceAll("\\s+", "-");
-            String stamp = Exports.stamp();
+            String stamp = stamp();
             String md = "# " + a.name + " — " + a.role + "\n\n"
                     + "**المهمة:** " + (task == null ? "" : task) + "\n\n" + text + "\n";
             String name = "agent-" + slug + "-" + stamp + ".md";
@@ -265,7 +285,8 @@ public final class Agents {
             String extra = "";
             try {
                 TableParser.Table t = TableParser.detect(text);
-                if (t != null && t.rows != null && t.rows.size() > 1) {
+                if (t != null && t.rows != null && !t.rows.isEmpty()
+                        && t.headers != null && t.headers.size() >= 2) {
                     String xname = "agent-" + slug + "-" + stamp + ".xlsx";
                     Library.add(c, xname,
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -275,6 +296,191 @@ public final class Agents {
             } catch (Exception ignored) {
             }
             return name + extra;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    // ---------- توزيع المهام ----------
+
+    public static class Step {
+        public Agent agent;
+        public String task = "";
+    }
+
+    public static class DistResult {
+        public String planError = "";
+        public final List<Step> steps = new ArrayList<>();
+        public final List<Run> runs = new ArrayList<>();
+        public String summary = "";
+        public String summaryFile = "";
+    }
+
+    public interface DistProgress {
+        void on(String message);
+    }
+
+    /** برومبت يطلب من المزود تقسيم الطلب على الوكلاء ويرجّع JSON بس. */
+    public static String planPrompt(List<Agent> agents, String request) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("عندك فريق وكلاء. قسّم طلب المستخدم على الوكلاء المناسبين فقط ");
+        sb.append("(١ إلى ٣ وكلاء، ومش لازم كلهم).\n\nالوكلاء:\n");
+        for (Agent a : agents) {
+            sb.append("- id: ").append(a.id).append(" | الاسم: ").append(a.name)
+                    .append(" | الدور: ").append(a.role).append("\n");
+        }
+        sb.append("\nطلب المستخدم: ").append(request).append("\n\n");
+        sb.append("رجّع JSON فقط بدون أي كلام أو شرح، بالشكل ده بالظبط:\n");
+        sb.append("[{\"agent\":\"id الوكيل\",\"task\":\"المهمة المحددة المطلوبة منه بالتفصيل\"}]\n");
+        sb.append("كل مهمة تكون مستقلة وقابلة للتنفيذ لوحده.");
+        return sb.toString();
+    }
+
+    /** يقرأ خطة المزود؛ لو فشلت بيرجع لاختيار بالكلمات المفتاحية. */
+    public static List<Step> parsePlan(String reply, List<Agent> agents, String request) {
+        List<Step> out = new ArrayList<>();
+        if (reply != null && !reply.trim().isEmpty()) {
+            int st = reply.indexOf('[');
+            int en = reply.lastIndexOf(']');
+            if (st >= 0 && en > st) {
+                try {
+                    JSONArray arr = new JSONArray(reply.substring(st, en + 1));
+                    for (int i = 0; i < arr.length() && out.size() < 3; i++) {
+                        JSONObject o = arr.optJSONObject(i);
+                        if (o == null) continue;
+                        String aid = o.optString("agent", "");
+                        String task = o.optString("task", "").trim();
+                        Agent a = find(agents, aid);
+                        if (a == null || task.isEmpty()) continue;
+                        if (hasAgent(out, a)) continue;
+                        Step st2 = new Step();
+                        st2.agent = a;
+                        st2.task = task;
+                        out.add(st2);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        if (out.isEmpty()) {
+            Agent best = pick(agents, request);
+            if (best != null) {
+                Step st2 = new Step();
+                st2.agent = best;
+                st2.task = request == null ? "" : request.trim();
+                out.add(st2);
+            }
+        }
+        return out;
+    }
+
+    private static Agent find(List<Agent> agents, String idOrName) {
+        if (idOrName == null) return null;
+        String key = idOrName.trim();
+        for (Agent a : agents) if (a.id.equalsIgnoreCase(key)) return a;
+        for (Agent a : agents) if (a.name.equalsIgnoreCase(key)) return a;
+        for (Agent a : agents) {
+            if (a.name.contains(key) || key.contains(a.name)) return a;
+        }
+        return null;
+    }
+
+    private static boolean hasAgent(List<Step> steps, Agent a) {
+        for (Step s : steps) if (s.agent.id.equals(a.id)) return true;
+        return false;
+    }
+
+    private static final String[][] KEYWORDS = {
+            {"acc", "ميزانية,فاتورة,حساب,مصروف,إيراد,ارباح,أرباح,تكلفة,ضريبة,جدول مالي,محاسبة,تسعير,تكاليف"},
+            {"design", "تصميم,لوجو,شعار,هوية,ألوان,خط,بوست,ستوري,بانر,غلاف,بروشور,موك,ui,ux"},
+            {"market", "تسويق,حملة,اعلان,إعلان,بوست,سوشيال,جمهور,هاشتاج,محتوى تسويقي,كوبي,مبيعات"},
+            {"dev", "كود,برمجة,تطبيق,موقع,دالة,خطأ,bug,api,قاعدة بيانات,سكربت,بايثون,جافا,html"},
+            {"writer", "اكتب,مقال,محتوى,نص,رسالة,ايميل,إيميل,خطاب,سيرة,وصف,قصة,تحرير"}
+    };
+
+    /** اختيار وكيل بالكلمات المفتاحية لو المزود مردّش بخطة مفهومة. */
+    public static Agent pick(List<Agent> agents, String request) {
+        if (agents == null || agents.isEmpty()) return null;
+        String q = lower(request);
+        Agent best = null;
+        int bestScore = 0;
+        for (Agent a : agents) {
+            int score = 0;
+            String roleText = lower(a.name + " " + a.role + " " + a.instructions);
+            for (String[] row : KEYWORDS) {
+                boolean own = row[0].equals(a.id);
+                for (String w : row[1].split(",")) {
+                    if (!w.isEmpty() && q.contains(lower(w))) score += own ? 3 : 1;
+                }
+            }
+            for (String w : q.split("[\\s،,.]+")) {
+                if (w.length() > 3 && roleText.contains(w)) score += 1;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = a;
+            }
+        }
+        return best == null ? agents.get(0) : best;
+    }
+
+    /** يوزّع الطلب: خطة ← تنفيذ كل وكيل ← حفظ كل ناتج ← ملخص واحد. */
+    public static DistResult distribute(Context c, Prefs p, List<Agent> agents, String request,
+                                        DistProgress cb) {
+        DistResult res = new DistResult();
+        if (agents == null || agents.isEmpty()) return res;
+        if (cb != null) cb.on("بوزّع المهام على الوكلاء…");
+        String prov = providerFor(p, agents.get(0));
+        List<Step> steps = null;
+        if (!prov.isEmpty()) {
+            AiClient.Reply plan = AiClient.askAs(prov, p.apiKey(prov), p.model(prov),
+                    planPrompt(agents, request), PLAN_SYSTEM, p.aiTimeoutSec(), 900);
+            if (plan.ok) steps = parsePlan(plan.text, agents, request);
+            else res.planError = plan.error;
+        } else {
+            res.planError = "مفيش مفتاح مزود";
+        }
+        if (steps == null || steps.isEmpty()) steps = parsePlan("", agents, request);
+        res.steps.addAll(steps);
+        for (Step s : steps) {
+            if (cb != null) cb.on("شغال على: " + s.agent.name);
+            Run r = run(c, p, s.agent, s.task);
+            r.agent = s.agent;
+            r.task = s.task;
+            res.runs.add(r);
+        }
+        res.summary = summaryText(request, res);
+        res.summaryFile = saveSummary(c, request, res);
+        if (cb != null) cb.on("خلص التوزيع");
+        return res;
+    }
+
+    public static final String PLAN_SYSTEM =
+            "أنت منسّق فريق. مهمتك تقسيم طلب واحد على الوكلاء المناسبين وترجّع JSON فقط. "
+                    + "ما تختلقش وكلاء مش موجودين، وما تنفّذش المهمة نفسها.";
+
+    static String summaryText(String request, DistResult res) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("# توزيع مهمة على الوكلاء\n\n**الطلب:** ").append(request).append("\n\n");
+        int ok = 0;
+        for (Run r : res.runs) if (r.ok) ok++;
+        sb.append("**النتيجة:** نجح ").append(ok).append(" من ").append(res.runs.size()).append("\n\n");
+        for (Run r : res.runs) {
+            String name = r.agent == null ? "وكيل" : r.agent.name;
+            sb.append("- **").append(name).append("** — ");
+            if (r.ok) sb.append("تم");
+            else sb.append("فشل: ").append(r.error);
+            if (r.saved != null && !r.saved.isEmpty()) sb.append(" · الملف: ").append(r.saved);
+            sb.append("\n");
+        }
+        return sb.toString();
+    }
+
+    static String saveSummary(Context c, String request, DistResult res) {
+        try {
+            String name = "agents-plan-" + stamp() + ".md";
+            Library.add(c, name, "text/markdown", summaryText(request, res).getBytes("UTF-8"));
+            return name;
         } catch (Exception e) {
             return "";
         }

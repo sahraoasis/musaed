@@ -114,6 +114,7 @@ public class AgentsActivity extends Activity {
 
     private void render() {
         list.removeAllViews();
+        list.addView(distributeCard());
         List<Agents.Agent> all = Agents.all(this);
         for (final Agents.Agent a : all) {
             LinearLayout card = new LinearLayout(this);
@@ -174,6 +175,123 @@ public class AgentsActivity extends Activity {
             });
             list.addView(card);
         }
+    }
+
+    /** كارت «وزّع المهام» في أعلى الشاشة. */
+    private View distributeCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.round(0xFFE7EEFC, 16f, this));
+        card.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.bottomMargin = Ui.dp(this, 10);
+        card.setLayoutParams(clp);
+
+        card.addView(tv("وزّع المهام على الفريق", 15f, Ui.color("#1E4FA8"), true));
+        TextView sub = tv("اكتب طلب واحد، والتطبيق يقسّمه على الوكلاء المناسبين، "
+                + "كل ناتج بيتحفظ في «ملفاتي» وفي الآخر ملخص واحد.", 11.5f, Ui.color("#2D6CDF"), false);
+        sub.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
+        card.addView(sub);
+
+        TextView go = tv("قسّم ونفّذ", 13f, 0xFFFFFFFF, true);
+        go.setGravity(Gravity.CENTER);
+        go.setBackground(Ui.round(0xFF2D6CDF, 14f, this));
+        go.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+        go.setOnClickListener(v -> distributeDialog());
+        card.addView(go);
+        return card;
+    }
+
+    private void distributeDialog() {
+        final EditText e = new EditText(this);
+        e.setHint("مثال: جهز حملة عرض نهاية السنة لمقهى — تكاليف وبوست");
+        e.setTextSize(14f);
+        e.setTextColor(Ui.color("#101828"));
+        e.setHintTextColor(Ui.color("#98A2B3"));
+        e.setBackground(Ui.round(0xFFF4F6FB, 12f, this));
+        e.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        int pad = Ui.dp(this, 16);
+        wrap.setPadding(pad, Ui.dp(this, 8), pad, Ui.dp(this, 8));
+        wrap.addView(e);
+
+        new AlertDialog.Builder(this)
+                .setTitle("توزيع مهمة")
+                .setView(wrap)
+                .setPositiveButton("وزّع", (d, w) -> {
+                    String req = e.getText().toString().trim();
+                    if (req.isEmpty()) {
+                        Ui.toast(this, "اكتب الطلب الأول");
+                        return;
+                    }
+                    runDistribute(req);
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void runDistribute(final String request) {
+        final TextView status = tv("بوزّع المهام…", 13f, Ui.color("#101828"), false);
+        status.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
+        final AlertDialog progress = new AlertDialog.Builder(this)
+                .setTitle("شغال")
+                .setView(status)
+                .setCancelable(false)
+                .show();
+        new Thread(() -> {
+            Agents.DistResult res = Agents.distribute(this, prefs, Agents.all(this), request,
+                    msg -> runOnUiThread(() -> status.setText(msg)));
+            runOnUiThread(() -> {
+                try {
+                    progress.dismiss();
+                } catch (Exception ignored) {
+                }
+                render();
+                showDistResult(request, res);
+            });
+        }).start();
+    }
+
+    private void showDistResult(String request, Agents.DistResult res) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        int pad = Ui.dp(this, 16);
+        box.setPadding(pad, Ui.dp(this, 8), pad, Ui.dp(this, 8));
+
+        int okCount = 0;
+        for (Agents.Run r : res.runs) if (r.ok) okCount++;
+        box.addView(tv("نجح " + okCount + " من " + res.runs.size(), 13f, Ui.color("#101828"), true));
+        for (Agents.Run r : res.runs) {
+            String name = r.agent == null ? "وكيل" : r.agent.name;
+            TextView line = tv((r.ok ? "✓ " : "✗ ") + name + " — "
+                            + (r.ok ? (r.saved.isEmpty() ? "تم" : r.saved) : r.error),
+                    12f, r.ok ? Ui.color("#0F5132") : Ui.color("#B42318"), false);
+            line.setPadding(0, Ui.dp(this, 6), 0, 0);
+            box.addView(line);
+        }
+        if (!res.planError.isEmpty()) {
+            TextView pe = tv("التوزيع الآلي فشل (" + res.planError + ") — اشتغلت على وكيل واحد مناسب.",
+                    11.5f, Ui.color("#B54708"), false);
+            pe.setPadding(0, Ui.dp(this, 8), 0, 0);
+            box.addView(pe);
+        }
+        if (!res.summaryFile.isEmpty()) {
+            TextView sum = tv("الملخص في «ملفاتي»: " + res.summaryFile, 12f, Ui.color("#2D6CDF"), false);
+            sum.setPadding(0, Ui.dp(this, 10), 0, 0);
+            box.addView(sum);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this)
+                .setTitle("نتيجة التوزيع")
+                .setView(sv)
+                .setPositiveButton("تم", null)
+                .setNeutralButton("افتح ملفاتي", (d, w) ->
+                        startActivity(new android.content.Intent(this, FilesActivity.class)))
+                .show();
     }
 
     private void showActions(final Agents.Agent a) {
