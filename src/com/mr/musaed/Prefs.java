@@ -50,6 +50,14 @@ public class Prefs {
         sp.edit().putBoolean("tts", on).apply();
     }
 
+    public boolean webDesktop() {
+        return sp.getBoolean("web_desktop", false);
+    }
+
+    public void setWebDesktop(boolean v) {
+        sp.edit().putBoolean("web_desktop", v).apply();
+    }
+
     public String webSite() {
         String v = sp.getString("webs", "chatgpt");
         return v == null ? "chatgpt" : v;

@@ -124,6 +124,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnSend).setOnClickListener(v -> submit(et.getText().toString()));
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
+        ((TextView) findViewById(R.id.btnWeb)).setText("المواقع");
         findViewById(R.id.btnWeb).setOnClickListener(v ->
                 startActivity(new Intent(this, WebAiActivity.class)));
         findViewById(R.id.btnCopy).setOnClickListener(v -> {
