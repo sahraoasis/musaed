@@ -314,6 +314,30 @@ public final class Agents {
         String system = systemFor(a, firstMessage);
 
         // طلب تصميم/صورة: صورة من الموديل + النص العربي مرسوم بالكود فوقها
+        if (wantsVisual(a, task) && isLogoRequest(task)) {
+            String iconKey = Logo.iconFor(task);
+            int brand = Logo.colorFor(task);
+            String head = designHeadline(task, Design.guess(task));
+            String sub = designSub(task);
+            boolean circle = !lower(task).contains("مربع");
+            String iname = "logo-" + asciiSlug(a) + "-" + stamp() + ".png";
+            try {
+                android.graphics.Bitmap bm = Logo.render(1080, head, sub, iconKey, brand, circle);
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
+                Library.add(c, iname, "image/png", bos.toByteArray());
+                out.image = iname;
+                out.ok = true;
+                out.text = "لوجو «" + head + "» — بادج " + (circle ? "دائري" : "مربع")
+                        + " وأيقونة " + iconArabic(iconKey) + " بلون " + Logo.hex(brand)
+                        + ". عايز نسخة بلون تاني أو مربعة؟ قوللي وأعملها.";
+                out.saved = iname;
+            } catch (Exception e) {
+                out.error = "مش قادر أرسم اللوجو";
+            }
+            return out;
+        }
+
         if (wantsVisual(a, task)) {
             Design.Tpl tpl = Design.guess(task);
             String head = designHeadline(task, tpl);
@@ -372,6 +396,26 @@ public final class Agents {
         }
         out.saved = fileOutput(c, a, task, out.text);
         return out;
+    }
+
+    /** طلب لوجو/شعار؟ اللوجو بيترسم بالكود بالكامل — مفيش موديل صور. */
+    public static boolean isLogoRequest(String task) {
+        String t = lower(task);
+        return t.contains("لوجو") || t.contains("شعار") || t.contains("logo")
+                || t.contains("هوية") || t.contains("brand");
+    }
+
+    static String iconArabic(String key) {
+        if ("coffee".equals(key)) return "كوباية قهوة";
+        if ("leaf".equals(key)) return "ورقة";
+        if ("pen".equals(key)) return "قلم";
+        if ("camera".equals(key)) return "كاميرا";
+        if ("fork".equals(key)) return "شوكة وسكينة";
+        if ("star".equals(key)) return "نجمة";
+        if ("heart".equals(key)) return "قلب";
+        if ("cart".equals(key)) return "عربة تسوق";
+        if ("home".equals(key)) return "بيت";
+        return "شرارة";
     }
 
     /** اسم العلامة/العنوان من الطلب: «لوجو لمقهى مزاج» ← «مقهى مزاج». */
