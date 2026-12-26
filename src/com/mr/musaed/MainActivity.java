@@ -132,6 +132,7 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, DesignActivity.class)));
         findViewById(R.id.btnAgents).setOnClickListener(v ->
                 startActivity(new Intent(this, AgentsActivity.class)));
+        wireNav();
         updateFilesCount();
         ((TextView) findViewById(R.id.btnWeb)).setText("المواقع");
         findViewById(R.id.btnWeb).setOnClickListener(v ->
@@ -209,6 +210,7 @@ public class MainActivity extends Activity {
         super.onResume();
         updateProviderLine();
         updateFilesCount();
+        updateHomeCards();
         maybeCheckUpdates();
         if (Sync.isLinked(prefs) && System.currentTimeMillis() - prefs.syncAt() > 20000L) {
             new Thread(() -> {
@@ -405,6 +407,124 @@ public class MainActivity extends Activity {
         mic.setBackgroundResource(R.drawable.bg_mic_active);
         setStatus("بيسمع… اتكلم");
         speech.start();
+    }
+
+    private void wireNav() {
+        View.OnClickListener toSites = v -> startActivity(new Intent(this, SitesActivity.class));
+        View.OnClickListener toAgents = v -> startActivity(new Intent(this, AgentsActivity.class));
+        View.OnClickListener toFiles = v -> startActivity(new Intent(this, FilesActivity.class));
+        View home = findViewById(R.id.navHome);
+        View chat = findViewById(R.id.navChat);
+        View sites = findViewById(R.id.navSites);
+        View agents = findViewById(R.id.navAgents);
+        View files = findViewById(R.id.navFiles);
+        if (home != null) home.setOnClickListener(v -> {
+            setNavActive(0);
+            scrollTop();
+        });
+        if (chat != null) chat.setOnClickListener(v -> {
+            setNavActive(1);
+            scrollToChat();
+        });
+        if (sites != null) sites.setOnClickListener(toSites);
+        if (agents != null) agents.setOnClickListener(toAgents);
+        if (files != null) files.setOnClickListener(toFiles);
+        View openFiles = findViewById(R.id.btnOpenFiles);
+        if (openFiles != null) openFiles.setOnClickListener(toFiles);
+        View lastChatCard = findViewById(R.id.cardLastChat);
+        if (lastChatCard != null) lastChatCard.setOnClickListener(v -> {
+            setNavActive(1);
+            scrollToChat();
+        });
+        setNavActive(0);
+    }
+
+    private void setNavActive(int idx) {
+        int[] icons = {R.id.navHomeIcon, R.id.navChatIcon, R.id.navSitesIcon,
+                R.id.navAgentsIcon, R.id.navFilesIcon};
+        int[] labels = {R.id.navHomeText, R.id.navChatText, R.id.navSitesText,
+                R.id.navAgentsText, R.id.navFilesText};
+        int active = Ui.color("#2D6CDF");
+        int idle = Ui.color("#98A2B3");
+        for (int i = 0; i < icons.length; i++) {
+            View ic = findViewById(icons[i]);
+            TextView tv = findViewById(labels[i]);
+            if (ic != null) ic.setAlpha(i == idx ? 1f : 0.55f);
+            if (tv != null) tv.setTextColor(i == idx ? active : idle);
+        }
+    }
+
+    private void scrollTop() {
+        try {
+            findViewById(R.id.scroller).post(() -> {
+                android.view.View sc = findViewById(R.id.scroller);
+                if (sc instanceof android.widget.ScrollView) ((android.widget.ScrollView) sc).smoothScrollTo(0, 0);
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void scrollToChat() {
+        try {
+            final View card = findViewById(R.id.cardReply);
+            final View sc = findViewById(R.id.scroller);
+            if (card == null || !(sc instanceof android.widget.ScrollView)) return;
+            sc.post(() -> ((android.widget.ScrollView) sc).smoothScrollTo(0, Math.max(0, card.getTop() - Ui.dp(this, 12))));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void updateHomeCards() {
+        try {
+            java.util.List<History.Item> hist = History.load(this);
+            View chatCard = findViewById(R.id.cardLastChat);
+            if (chatCard != null) {
+                if (hist.isEmpty()) {
+                    chatCard.setVisibility(View.GONE);
+                } else {
+                    History.Item it = hist.get(0);
+                    chatCard.setVisibility(View.VISIBLE);
+                    TextView q = findViewById(R.id.tvLastQ);
+                    TextView a = findViewById(R.id.tvLastA);
+                    if (q != null) q.setText(it.q == null ? "" : it.q);
+                    if (a != null) a.setText(Md.plain(it.a == null ? "" : it.a));
+                }
+            }
+
+            View fileCard = findViewById(R.id.cardLastFile);
+            if (fileCard != null) {
+                java.util.List<Library.Item> files = Library.list(this);
+                if (files.isEmpty()) {
+                    fileCard.setVisibility(View.GONE);
+                } else {
+                    Library.Item f = files.get(0);
+                    fileCard.setVisibility(View.VISIBLE);
+                    TextView n = findViewById(R.id.tvLastFile);
+                    TextView m = findViewById(R.id.tvLastFileMeta);
+                    if (n != null) n.setText(f.name);
+                    if (m != null) {
+                        m.setText(Library.humanSize(f.size) + " · "
+                                + new java.text.SimpleDateFormat("d MMM · h:mm a", new java.util.Locale("ar"))
+                                .format(new java.util.Date(f.ts)));
+                    }
+                }
+            }
+
+            View holCard = findViewById(R.id.cardHoliday);
+            if (holCard != null) {
+                Holidays.Item hol = Holidays.next();
+                if (hol == null) {
+                    holCard.setVisibility(View.GONE);
+                } else {
+                    holCard.setVisibility(View.VISIBLE);
+                    TextView n = findViewById(R.id.tvHolidayName);
+                    TextView w = findViewById(R.id.tvHolidayWhen);
+                    if (n != null) n.setText(hol.name);
+                    if (w != null) w.setText(Holidays.when(hol));
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void updateFilesCount() {

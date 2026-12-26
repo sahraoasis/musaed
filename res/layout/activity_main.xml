@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/scroller"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layoutDirection="rtl"
     android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:background="@color/bg"
-    android:scrollbars="none">
+    android:layoutDirection="rtl"
+    android:orientation="vertical"
+    android:background="@color/bg">
+
+    <ScrollView
+        android:id="@+id/scroller"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -68,7 +74,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/app_name"
+                    android:text="الرئيسية"
                     android:textColor="@color/text"
                     android:textSize="24sp"
                     android:textStyle="bold"/>
@@ -77,7 +83,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="@string/tagline"
+                    android:text="مساعدي · اسأل بصوتك أو بكتابتك"
                     android:textColor="@color/text_dim"
                     android:textSize="12sp"/>
             </LinearLayout>
@@ -92,10 +98,20 @@
                 android:padding="11dp"/>
         </LinearLayout>
 
-        <FrameLayout
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp">
+            android:layout_marginTop="16dp"
+            android:orientation="vertical"
+            android:background="@drawable/bg_card"
+            android:paddingTop="22dp"
+            android:paddingBottom="18dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
             <ImageButton
                 android:id="@+id/btnMic"
@@ -118,6 +134,149 @@
             android:text="@string/tap_to_talk"
             android:textColor="@color/text_dim"
             android:textSize="14sp"/>
+        </LinearLayout>
+
+        <!-- كارت: آخر محادثة -->
+        <LinearLayout
+            android:id="@+id/cardLastChat"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical"
+            android:background="@drawable/bg_card"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="آخر محادثة"
+                android:textColor="@color/text_dim"
+                android:textSize="11.5sp"/>
+
+            <TextView
+                android:id="@+id/tvLastQ"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="@color/text"
+                android:textSize="14sp"
+                android:textStyle="bold"/>
+
+            <TextView
+                android:id="@+id/tvLastA"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:textColor="@color/text_dim"
+                android:textSize="12sp"/>
+        </LinearLayout>
+
+        <!-- كارت: آخر ملف -->
+        <LinearLayout
+            android:id="@+id/cardLastFile"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_card"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="آخر ملف"
+                    android:textColor="@color/text_dim"
+                    android:textSize="11.5sp"/>
+
+                <TextView
+                    android:id="@+id/tvLastFile"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:maxLines="1"
+                    android:ellipsize="middle"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:textStyle="bold"/>
+
+                <TextView
+                    android:id="@+id/tvLastFileMeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:textColor="@color/text_dim"
+                    android:textSize="12sp"/>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/btnOpenFiles"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_chip"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="افتح"
+                android:textColor="@color/primary"
+                android:textSize="12sp"/>
+        </LinearLayout>
+
+        <!-- كارت: العطلة الجاية -->
+        <LinearLayout
+            android:id="@+id/cardHoliday"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical"
+            android:background="@drawable/bg_card"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="العطلة الجاية"
+                android:textColor="@color/text_dim"
+                android:textSize="11.5sp"/>
+
+            <TextView
+                android:id="@+id/tvHolidayName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/text"
+                android:textSize="14sp"
+                android:textStyle="bold"/>
+
+            <TextView
+                android:id="@+id/tvHolidayWhen"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:textColor="@color/text_dim"
+                android:textSize="12sp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="الأعياد الإسلامية بتتغير كل سنة، فمش محسوبة هنا."
+                android:textColor="@color/text_dim"
+                android:textSize="10.5sp"/>
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -462,4 +621,135 @@
             android:textColor="@color/text_dim"
             android:textSize="11sp"/>
     </LinearLayout>
-</ScrollView>
+    </ScrollView>
+
+    <LinearLayout
+        android:id="@+id/bottomNav"
+        android:layout_width="match_parent"
+        android:layout_height="58dp"
+        android:background="#FFFFFF"
+        android:elevation="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/navHome"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/navHomeIcon"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:contentDescription="الرئيسية"
+                android:src="@drawable/ic_home"/>
+
+            <TextView
+                android:id="@+id/navHomeText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="الرئيسية"
+                android:textColor="@color/primary"
+                android:textSize="10.5sp"/>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/navChat"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/navChatIcon"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:contentDescription="المحادثة"
+                android:src="@drawable/ic_chat"/>
+
+            <TextView
+                android:id="@+id/navChatText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="المحادثة"
+                android:textColor="@color/text_dim"
+                android:textSize="10.5sp"/>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/navSites"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/navSitesIcon"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:contentDescription="المواقع"
+                android:src="@drawable/ic_globe"/>
+
+            <TextView
+                android:id="@+id/navSitesText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="المواقع"
+                android:textColor="@color/text_dim"
+                android:textSize="10.5sp"/>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/navAgents"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/navAgentsIcon"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:contentDescription="الوكلاء"
+                android:src="@drawable/ic_agents"/>
+
+            <TextView
+                android:id="@+id/navAgentsText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="الوكلاء"
+                android:textColor="@color/text_dim"
+                android:textSize="10.5sp"/>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/navFiles"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/navFilesIcon"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:contentDescription="ملفاتي"
+                android:src="@drawable/ic_files"/>
+
+            <TextView
+                android:id="@+id/navFilesText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ملفاتي"
+                android:textColor="@color/text_dim"
+                android:textSize="10.5sp"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
