@@ -42,6 +42,28 @@ public class Prefs {
         sp.edit().putString("model_" + id, m == null ? "" : m.trim()).apply();
     }
 
+    public boolean logoAi() {
+        return sp.getBoolean("logo_ai", true);
+    }
+
+    public void setLogoAi(boolean v) {
+        sp.edit().putBoolean("logo_ai", v).apply();
+    }
+
+    public String logoImageModel() {
+        String m = sp.getString("logo_img_model", "");
+        return m == null ? "" : m.trim();
+    }
+
+    public String logoImageModelRaw() {
+        String m = sp.getString("logo_img_model", "");
+        return m == null ? "" : m.trim();
+    }
+
+    public void setLogoImageModel(String m) {
+        sp.edit().putString("logo_img_model", m == null ? "" : m.trim()).apply();
+    }
+
     public boolean ttsOn() {
         return sp.getBoolean("tts", true);
     }

@@ -60,6 +60,7 @@ public class SettingsActivity extends Activity {
         buildNetwork();
         buildWeather();
         buildVoice();
+        buildLogo();
         buildWeb();
         buildAbout();
     }
@@ -552,6 +553,50 @@ public class SettingsActivity extends Activity {
         TextView hint = tv("اضغط مطولًا على المايك في الشاشة الرئيسية لتشغيل/إيقاف الرد الصوتي بسرعة.", 11.5f, Ui.color("#667085"), false);
         hint.setPadding(0, Ui.dp(this, 8), 0, 0);
         c.addView(hint);
+        content.addView(c);
+    }
+
+    private void buildLogo() {
+        section("اللوجو",
+                "المسار الأساسي: موديل صور من Gemini بيرسم الشكل والاسم العربي في صورة واحدة، والكود بينضّفها بس (خلفية، لون واحد، قص، توسيط). لو المفتاح مش مسموح له بالصور، التطبيق بيرجع تلقائيًا للمكتبة المرسومة بالكود من غير ما تفشل.");
+        LinearLayout c = card();
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label = tv("توليد اللوجو بالذكاء الاصطناعي (Gemini)", 14f, Ui.color("#101828"), false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        label.setLayoutParams(lp);
+        row.addView(label);
+        Switch sw = new Switch(this);
+        sw.setChecked(prefs.logoAi());
+        sw.setOnCheckedChangeListener((v, checked) -> prefs.setLogoAi(checked));
+        row.addView(sw);
+        c.addView(row);
+
+        String m = prefs.logoImageModel();
+        TextView state = tv(m.isEmpty()
+                        ? "موديل الصور: لسه ما اتحددش — أول طلب لوجو هيقرأ قائمة موديلات مفتاحك ويختار موديل صور منها."
+                        : "موديل الصور المحفوظ: " + m,
+                12f, Ui.color("#667085"), false);
+        state.setPadding(0, Ui.dp(this, 10), 0, 0);
+        c.addView(state);
+
+        TextView hint = tv("بيستخدم مفتاح Gemini اللي فوق، مش موديل النص المختار — الموديل المختار للنص مش بالضرورة بيرسم صور. مفتاح Groq وغيره مالهاش توليد صور.",
+                11.5f, Ui.color("#667085"), false);
+        hint.setPadding(0, Ui.dp(this, 8), 0, 0);
+        c.addView(hint);
+
+        TextView reset = button("امسح الموديل المحفوظ (يقرأ القائمة من جديد)", Ui.color("#2D6CDF"));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = Ui.dp(this, 12);
+        reset.setLayoutParams(rlp);
+        reset.setOnClickListener(v -> {
+            prefs.setLogoImageModel("");
+            Ui.toast(this, "اتمسح — هنقرأ قائمة موديلات الصور من أول وجديد");
+        });
+        c.addView(reset);
         content.addView(c);
     }
 
