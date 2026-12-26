@@ -59,5 +59,55 @@ public final class LogoPlan {
         return s == null ? "" : s.toLowerCase(java.util.Locale.ROOT);
     }
 
+
+    public static final int NONE = 0, LEVEL_UP = 1, SIMPLER = 2, VARIANT = 3, COLOR = 4, BIGGER = 5, SMALLER = 6;
+
+    /** طلب تحسين على آخر لوجو — بيفضل في مسار اللوجو. */
+    public static int refine(String task) {
+        String t = norm(lower(task));
+        if (t.isEmpty()) return NONE;
+        if (has(t, "احترافي اكتر", "احترافي أكثر", "أكثر احترافية", "اكثر احترافية", "احترافيه اكتر",
+                "افخم", "أفخم", "فخم", "بريميوم", "premium", "طوره", "طوّره", "حسنه", "حسّنه",
+                "احسن", "أحسن", "أفضل", "افضل")) return LEVEL_UP;
+        if (has(t, "ابسط", "أبسط", "بسيط", "بسّط", "بسط")) return SIMPLER;
+        if (has(t, "غير اللون", "غيّر اللون", "لون تاني", "لون تانى", "لون مختلف", "بدل اللون",
+                "غير لون", "لون غير")) return COLOR;
+        if (has(t, "كبر", "كبّر", "أكبر", "اكبر")) return BIGGER;
+        if (has(t, "صغر", "صغّر", "أصغر", "اصغر")) return SMALLER;
+        if (has(t, "شكل تاني", "شكل تانى", "تصميم تاني", "تصميم تانى", "مش عاجبني", "مش عاجبنى",
+                "حاجة تانية", "حاجة تانية", "غير الشكل", "غيّر الشكل", "تاني", "تانى")) return VARIANT;
+        return NONE;
+    }
+
+    /** مستوى البداية من الطلب نفسه: «احترافي» = ١، «فخم/بريميوم» = ٢. */
+    public static int startLevel(String task) {
+        String t = norm(lower(task));
+        if (has(t, "فخم", "أفخم", "افخم", "بريميوم", "premium", "راقي", "راقى")) return 2;
+        if (has(t, "احترافي", "احترافى", "محترف", "pro", "professional")) return 1;
+        return 0;
+    }
+
+    static boolean has(String text, String... words) {
+        for (String w : words) if (text.contains(norm(w))) return true;
+        return false;
+    }
+
+    /** توحيد الحروف: أإآ→ا، ى→ي، ة→ه، وشيل التشكيل والتطويل. */
+    public static String norm(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == 'أ' || c == 'إ' || c == 'آ' || c == 'ٱ') c = 'ا';
+            else if (c == 'ى') c = 'ي';
+            else if (c == 'ة') c = 'ه';
+            else if (c == 'ؤ') c = 'و';
+            else if (c == 'ئ') c = 'ي';
+            if (c == '\u0640' || (c >= '\u064B' && c <= '\u0652')) continue;
+            b.append(c);
+        }
+        return b.toString().replaceAll("\\s+", " ").trim();
+    }
+
     private LogoPlan() {}
 }

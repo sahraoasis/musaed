@@ -182,6 +182,139 @@ public final class Logo {
         return bm;
     }
 
+    /** ألوان البالِت — «غير اللون» بيلف عليهم. */
+    public static final int[] PALETTE = {0xFF2D6CDF, 0xFF0E7C66, 0xFF10243E, 0xFF7C2D12,
+            0xFF6D28D9, 0xFFB45309, 0xFF0F766E, 0xFF9D174D};
+
+    public static int nextColor(int c) {
+        for (int i = 0; i < PALETTE.length; i++) if (PALETTE[i] == c) return PALETTE[(i + 1) % PALETTE.length];
+        return PALETTE[0];
+    }
+
+    /** تكبير/تصغير التكوين كله حوالين المركز (لطلب «كبّر»/«صغّر»). */
+    public static Bitmap zoom(Bitmap src, float factor) {
+        if (src == null) return null;
+        int size = src.getWidth();
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(out);
+        cv.drawColor(0xFFFFFFFF);
+        float d = size * factor;
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        cv.drawBitmap(src, null, new RectF((size - d) / 2f, (size - d) / 2f,
+                (size + d) / 2f, (size + d) / 2f), p);
+        return out;
+    }
+
+    /** تلات مستويات تصميم حقيقية: بسيط (٠) / محترف (١) / بريميوم (٢)، مع variant للتغيير داخل نفس المستوى. */
+    public static Bitmap renderLevel(Context ctx, int size, String name, String tagline, String markKind,
+                                     String family, int brand, int level, int variant) {
+        return renderLevel(ctx, size, name, tagline, new MarkRef(null, markKind), family, brand, level, variant);
+    }
+
+    public static Bitmap renderLevel(Context ctx, int size, String name, String tagline, Bitmap markBitmap,
+                                     String family, int brand, int level, int variant) {
+        return renderLevel(ctx, size, name, tagline, new MarkRef(markBitmap, "meem"), family, brand, level, variant);
+    }
+
+    static Bitmap renderLevel(Context ctx, int size, String n0, String t0, MarkRef mk,
+                              String family, int brand, int level, int variant) {
+        Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bm);
+        String fam = family == null || family.isEmpty() ? "cairo" : family;
+        Typeface bold = face(ctx, fam, true), light = face(ctx, fam, false);
+        String n = n0 == null ? "" : n0.trim();
+        String tg = t0 == null ? "" : t0.trim();
+        int v = Math.max(0, variant);
+        if (level >= 2) drawPremium(cv, size, n, tg, mk, brand, bold, light, v);
+        else if (level == 1) drawPro(cv, size, n, tg, mk, brand, bold, light, v);
+        else drawSimple(cv, size, n, tg, mk, brand, bold, light, v);
+        return bm;
+    }
+
+    /** ٠) بسيط: علامة فوق الاسم، مسافات واسعة، لون واحد، من غير سطر تحتاني. */
+    private static void drawSimple(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
+                                   Typeface bold, Typeface light, int v) {
+        fill(cv, 0xFFFFFFFF);
+        float md = size * 0.20f;
+        Paint np = textPaint(0xFF111827, bold, size * 0.135f);
+        fit(np, n, size * 0.70f);
+        float nh = inkH(np, n);
+        float gap = size * (0.10f + 0.015f * (v % 3));
+        float total = md + gap + nh;
+        float top = (size - total) / 2f;
+        mark(cv, mk, size / 2f, top + md / 2f, md, brand);
+        drawInk(cv, n, size / 2f, top + md + gap + nh / 2f, np);
+    }
+
+    /** ١) محترف: تكوين أفقي — علامة على اليمين، فاصل رفيع، والاسم والسطر التحتاني على الشمال. */
+    private static void drawPro(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
+                                Typeface bold, Typeface light, int v) {
+        fill(cv, 0xFFFFFFFF);
+        float m = size * 0.085f;
+        float md = size * 0.195f;
+        float gap = size * (0.045f + 0.008f * (v % 3));
+        Paint np = textPaint(0xFF0F172A, bold, size * 0.108f);
+        np.setTextAlign(Paint.Align.RIGHT);
+        np.setLetterSpacing(0.008f);
+        String sub = tg == null ? "" : tg.trim();
+        Paint tp = textPaint(0xFF6B7280, light, size * 0.028f);
+        tp.setTextAlign(Paint.Align.RIGHT);
+        tp.setLetterSpacing(0.08f);
+        float ruleX = size - m - md - gap;
+        float avail = ruleX - gap - m;
+        fit(np, n, avail);
+        if (!sub.isEmpty()) fit(tp, sub, avail);
+        float nh = inkH(np, n);
+        float th = sub.isEmpty() ? 0 : inkH(tp, sub);
+        float g2 = size * 0.028f;
+        float blockH = nh + (sub.isEmpty() ? 0 : g2 + th);
+        float cy = size / 2f;
+        mark(cv, mk, size - m - md / 2f, cy, md, brand);
+        Paint rp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rp.setColor(brand);
+        rp.setAlpha(140);
+        float rh = md * (0.42f + 0.05f * (v % 4));
+        cv.drawRect(ruleX, cy - rh / 2f, ruleX + size * 0.005f, cy + rh / 2f, rp);
+        float top = cy - blockH / 2f;
+        drawInk(cv, n, ruleX - gap, top + nh / 2f, np);
+        if (!sub.isEmpty()) drawInk(cv, sub, ruleX - gap, top + nh + g2 + th / 2f, tp);
+    }
+
+    /** ٢) بريميوم: تكوين غير متماثل، وزنين للخط، لمسة لون تانية، وهامش سخي. */
+    private static void drawPremium(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
+                                    Typeface bold, Typeface light, int v) {
+        fill(cv, 0xFFF8F6F1);
+        float m = size * 0.115f;
+        float md = size * 0.215f;
+        int accent = 0xFFB08D57;
+        float markBottom = m + md;
+        mark(cv, mk, size - m - md / 2f, m + md / 2f, md, brand);
+
+        Paint np = textPaint(0xFF14110F, bold, size * 0.138f);
+        np.setTextAlign(Paint.Align.RIGHT);
+        np.setLetterSpacing(0.004f);
+        fit(np, n, size - m * 2f);
+        String sub = tg == null ? "" : tg.trim();
+        Paint tp = textPaint(0xFF6E655C, light, size * 0.027f);
+        tp.setTextAlign(Paint.Align.RIGHT);
+        tp.setLetterSpacing(0.10f);
+        if (!sub.isEmpty()) fit(tp, sub, size - m * 2f);
+        float nh = inkH(np, n);
+        float th = sub.isEmpty() ? 0 : inkH(tp, sub);
+        float nameCy = size * 0.60f;
+        drawInk(cv, n, size - m, nameCy, np);
+        float subCy = nameCy + nh / 2f + size * 0.050f + th / 2f;
+        if (!sub.isEmpty()) drawInk(cv, sub, size - m, subCy, tp);
+
+        // لمسة اللون التانية: شرطة رأسية بتربط العلامة بالاسم على حرف الصفحة
+        Paint ap = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ap.setColor(accent);
+        float ax = (v % 2 == 0) ? (size - m + size * 0.022f) : (m - size * 0.022f);
+        float ay = markBottom + size * 0.035f;
+        float ah = (nameCy - nh / 2f) - size * 0.035f - ay;
+        if (ah > size * 0.02f) cv.drawRect(ax, ay, ax + size * 0.009f, ay + ah, ap);
+    }
+
     private static Paint textPaint(int color, Typeface tf, float size) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(color);

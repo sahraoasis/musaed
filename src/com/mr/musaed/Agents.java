@@ -308,7 +308,11 @@ public final class Agents {
         // ولو فيه سؤال لوجو معلّق، أي رسالة قصيرة بتتعامل كجواب عليه — مش طلب جديد.
         String pend = p.pendingLogoName();
         int wcount = task == null || task.trim().isEmpty() ? 0 : task.trim().split("\\s+").length;
-        if (isLogoRequest(task) || (!pend.isEmpty() && wcount <= 6)) return logoRun(c, p, a, task);
+        if (isLogoRequest(task)) return logoRun(c, p, a, task);
+        // طلب تحسين على آخر لوجو: يفضل في مسار اللوجو
+        int rf = LogoPlan.refine(task);
+        if (rf != LogoPlan.NONE && wcount <= 6 && !p.logoState().isEmpty()) return logoRefine(c, p, a, rf);
+        if (!pend.isEmpty() && wcount <= 6) return logoRun(c, p, a, task);
         if (!pend.isEmpty() && wcount > 6) p.setPendingLogoName("");
         String prov = providerFor(p, a);
         if (prov.isEmpty()) {
@@ -416,6 +420,7 @@ public final class Agents {
         String field = pl.field;
         String dir = Logo.directionFor(raw);
         int brand = Logo.colorFor(raw);
+        int level = LogoPlan.startLevel(raw);
         boolean said = t.contains("بخط");
         String fam = said ? Logo.familyFor(raw) : Logo.familyForDirection(dir);
         String sub = Logo.cutStyleWords(designSub(raw));
@@ -425,7 +430,7 @@ public final class Agents {
             String how;
             if (field == null) {
                 android.graphics.Bitmap mono = Logo.monogram(c, name, 420, brand, fam);
-                bm = Logo.render(c, 1080, name, sub, mono, "meem", fam, dir, brand);
+                bm = Logo.renderLevel(c, 1080, name, sub, mono, fam, brand, level, 0);
                 how = "مونوجرام من حروف الاسم";
             } else {
                 android.graphics.Bitmap aiLogo = null;
@@ -443,7 +448,7 @@ public final class Agents {
                     how = "من " + aiModel;
                 } else {
                     String kind = LogoMarks.markFor(field);
-                    bm = Logo.render(c, 1080, name, sub, kind, fam, dir, brand);
+                    bm = Logo.renderLevel(c, 1080, name, sub, kind, fam, brand, level, 0);
                     how = "بالمكتبة المرسومة بالكود";
                 }
             }
@@ -453,12 +458,88 @@ public final class Agents {
             out.image = iname;
             out.saved = iname;
             out.ok = true;
-            out.text = "«" + name + "» — اللوجو جاهز " + how + ".";
+            out.text = "«" + name + "» — اللوجو جاهز " + how + " · مستوى " + levelArabic(level) + ".";
             p.setPendingLogoName("");
+            p.setLogoState(state(name, field, level, brand, dir, fam, 0));
         } catch (Exception e) {
             out.error = "مش قادر أطلع اللوجو";
         }
         return out;
+    }
+
+    /** حالة آخر لوجو: الاسم|المجال|المستوى|اللون|الاتجاه|الخط|التغيير. */
+    static String state(String name, String field, int level, int brand, String dir, String fam, int variant) {
+        return name.replace("|", " ") + "|" + (field == null ? "none" : field) + "|" + level + "|"
+                + brand + "|" + dir + "|" + fam + "|" + variant;
+    }
+
+    static String levelArabic(int l) {
+        return l >= 2 ? "بريميوم" : (l == 1 ? "محترف" : "بسيط");
+    }
+
+    /** تحسين آخر لوجو: مستوى لفوق/لتحت، شكل تاني، لون تاني، أكبر/أصغر — صورة + سطر واحد. */
+    static Run logoRefine(Context c, Prefs p, Agent a, int action) {
+        Run out = new Run();
+        String[] st = p.logoState().split("\\|");
+        if (st.length < 7) {
+            p.setLogoState("");
+            out.ok = true;
+            out.text = "ابعت طلب اللوجو من الأول بالاسم وأنا أعمله.";
+            return out;
+        }
+        String name = st[0];
+        String field = st[1];
+        int level = parseInt(st[2], 0);
+        int brand = parseInt(st[3], 0xFF2D6CDF);
+        String dir = st[4];
+        String fam = st[5];
+        int variant = parseInt(st[6], 0);
+        float zoom = 1f;
+        if (action == LogoPlan.LEVEL_UP) {
+            if (level < 2) level++;
+            else variant++;
+        } else if (action == LogoPlan.SIMPLER) {
+            if (level > 0) level--;
+            else variant++;
+        } else if (action == LogoPlan.COLOR) {
+            brand = Logo.nextColor(brand);
+        } else if (action == LogoPlan.BIGGER) {
+            zoom = 1.10f;
+        } else if (action == LogoPlan.SMALLER) {
+            zoom = 0.90f;
+        } else {
+            variant++;
+        }
+        String iname = "logo-" + asciiSlug(a) + "-" + stamp() + ".png";
+        try {
+            android.graphics.Bitmap bm;
+            if ("none".equals(field) || field.isEmpty()) {
+                android.graphics.Bitmap mono = Logo.monogram(c, name, 420, brand, fam);
+                bm = Logo.renderLevel(c, 1080, name, "", mono, fam, brand, level, variant);
+            } else {
+                bm = Logo.renderLevel(c, 1080, name, "", LogoMarks.markFor(field), fam, brand, level, variant);
+            }
+            if (zoom != 1f) bm = Logo.zoom(bm, zoom);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
+            Library.add(c, iname, "image/png", bos.toByteArray());
+            out.image = iname;
+            out.saved = iname;
+            out.ok = true;
+            out.text = "«" + name + "» — مستوى " + levelArabic(level) + ".";
+            p.setLogoState(state(name, "none".equals(field) ? null : field, level, brand, dir, fam, variant));
+        } catch (Exception e) {
+            out.error = "مش قادر أعدّل اللوجو";
+        }
+        return out;
+    }
+
+    static int parseInt(String s, int def) {
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (Exception e) {
+            return def;
+        }
     }
 
     public static boolean isLogoRequest(String task) {
