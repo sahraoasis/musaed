@@ -296,6 +296,57 @@ public class Test {
         Agents.Run wr = Agents.run(ctx, prefs, Agents.byId(ctx, "acc"), "اعمل تقرير بجدول");
         check("table-late: Excel اتعمل", wr.ok && wr.saved.contains(".xlsx"), wr.saved);
 
+        // 21) وكيل التصميم يولّد صورة حقيقية
+        clean();
+        ImageGen.fail = false;
+        ImageGen.calls = 0;
+        AiClient.handler = (prov, sys, q, cap) -> ok("لوجو بسيط بألوان دافئة.");
+        Agents.Run vr = Agents.run(ctx, prefs, Agents.byId(ctx, "design"), "اعمل لوجو لمقهى مزاج", true);
+        check("visual: نجح", vr.ok, vr.error);
+        check("visual: صورة اتولدت", ImageGen.calls == 1, "calls=" + ImageGen.calls);
+        check("visual: اسم صورة png", vr.image.endsWith(".png"), vr.image);
+        check("visual: الملف في المكتبة", Library.list(ctx).size() == 1, "count=" + Library.list(ctx).size());
+        check("visual: التعليق قصير", vr.text.length() < 400, "len=" + vr.text.length());
+
+        // 22) توليد الصورة فشل
+        clean();
+        ImageGen.fail = true;
+        AiClient.handler = (prov, sys, q, cap) -> ok("تعليق");
+        Agents.Run vf = Agents.run(ctx, prefs, Agents.byId(ctx, "design"), "اعمل بوست خصم", true);
+        check("visual-fail: بيقول الصورة مش اتولدت", vf.text.contains("مش اتولدت"), vf.text);
+        ImageGen.fail = false;
+
+        // 23) منع التعريف المتكرر
+        Agents.Agent d = Agents.byId(ctx, "design");
+        String sysFirst = Agents.systemFor(d, true);
+        String sysNext = Agents.systemFor(d, false);
+        check("intro: أول رسالة فيها إذن بالتعريف", sysFirst.contains("أول رسالة"), "");
+        check("intro: المتابعة فيها منع التعريف", sysNext.contains("ممنوع تعرّف"), "");
+        check("intro: المتابعة مش بتطلب تعريف", !sysNext.contains("عرّف بنفسك في سطر"), "");
+        check("rules: قاعدة الاثنين موجودة", sysNext.contains("الاثنين"), "");
+        check("rules: منع العناوين المرقمة", sysNext.contains("عناوين مرقّمة"), "");
+        check("rules: منع سؤال ختامي", sysNext.contains("سؤال ختامي"), "");
+
+        // 24) أسماء ملفات إنجليزية نضيفة
+        check("slug: معرّف إنجليزي", Agents.asciiSlug(d).matches("[a-z0-9-]+"), Agents.asciiSlug(d));
+        clean();
+        AiClient.handler = (prov, sys, q, cap) -> ok("نص");
+        Agents.Run nr2 = Agents.run(ctx, prefs, Agents.byId(ctx, "market"), "اعمل خطة", true);
+        check("name: اسم الملف نضيف", nr2.saved.matches("agent-[a-z0-9-]+-\\d{8}-\\d{6}\\.md"), nr2.saved);
+
+        // 25) Markdown للنص العادي
+        String md = "### عنوان\n**عريض** و `كود` و[رابط](https://x.y)\n- نقطة أولى";
+        String plain = Md.plain(md);
+        check("md: شال النجوم", !plain.contains("**"), plain);
+        check("md: شال الهاش", !plain.contains("#"), plain);
+        check("md: شال أقواس الرابط", !plain.contains("]("), plain);
+        check("md: ساب النص", plain.contains("عريض") && plain.contains("نقطة أولى"), plain);
+
+        // 26) كشف الطلبات البصرية
+        check("visual-detect: لوجو", Agents.wantsVisual(d, "اعمل لوجو"), "");
+        check("visual-detect: بوست", Agents.wantsVisual(d, "اعمل بوست خصم"), "");
+        check("visual-detect: ميزانية مش صورة", !Agents.wantsVisual(Agents.byId(ctx, "acc"), "اعمل ميزانية شهرية"), "");
+
         System.out.println("\n== نتيجة: نجح " + pass + " / فشل " + fail);
         for (String f : failures) System.out.println("  ✗ " + f);
     }

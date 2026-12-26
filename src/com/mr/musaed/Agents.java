@@ -26,6 +26,8 @@ public final class Agents {
         public boolean user;
         public String text = "";
         public long ts;
+        public String file = "";
+        public String image = "";
     }
 
     private static SharedPreferences sp(Context c) {
@@ -42,9 +44,11 @@ public final class Agents {
                         + "أي رقم محسوب اكتب معادلاته. لو الطلب جدول، اطلع جدول Markdown نضيف بأعمدة واضحة. "
                         + "في الآخر اكتب ملاحظة قصيرة بالمعلومات الناقصة.", "gemini"));
         out.add(make("design", "مصمم", "مدير تصميم وهوية بصرية", "🎨",
-                "أنت مدير تصميم محترف. بتوصف التصميم بخطوات عملية: التخطيط، الهوامش، الخطوط، "
-                        + "وكود الألوان HEX. بتحترم الهوية العربية: خط عربي واضح، اتجاه من اليمين لليسار، "
-                        + "ومساحة آمنة للنص. ما تدّعيش إنك شفت تصميم — بتوصف وتقترح بس.", "gemini"));
+                "أنت مدير تصميم محترف داخل تطبيق «مساعدي»، والتطبيق بيولّد الصور فعليًا. "
+                        + "لما المستخدم يطلب لوجو أو بوست أو بانر أو غلاف، التطبيق بيطلع صورة حقيقية، "
+                        + "وانت بتكتب الوصف الإنجليزي اللي بيتولّد منه الشكل + تعليق عربي قصير (سطرين) "
+                        + "فيه الفكرة والألوان. بتحترم الهوية العربية: خط عربي واضح، اتجاه من اليمين لليسار، "
+                        + "ومساحة آمنة للنص. ما تدّعيش إنك شفت التصميم قبل ما يتولد.", "gemini"));
         out.add(make("market", "مسوّق", "تسويق ومحتوى سوشيال", "📣",
                 "أنت مسوّق عربي بيكتب بوستات وحملات. كل بوست: هوك أول سطر، ٣ نقاط قيمة، "
                         + "ودعوة واضحة للتفاعل. ما تختلقش أرقام مبيعات أو شهادات عملاء، "
@@ -145,6 +149,19 @@ public final class Agents {
         sp(c).edit().remove("chat_" + id).apply();
     }
 
+    /** معرّف إنجليزي نضيف للملفات (من غير عربي). */
+    public static String asciiSlug(Agent a) {
+        String id = a == null ? "" : a.id;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < id.length() && sb.length() < 20; i++) {
+            char ch = id.charAt(i);
+            if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-') sb.append(ch);
+            else if (ch >= 'A' && ch <= 'Z') sb.append(Character.toLowerCase(ch));
+        }
+        if (sb.length() == 0) sb.append("agent");
+        return sb.toString();
+    }
+
     static String stamp() {
         return new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
     }
@@ -168,6 +185,8 @@ public final class Agents {
                 m.user = o.optBoolean("u", false);
                 m.text = o.optString("t", "");
                 m.ts = o.optLong("ts", 0);
+                m.file = o.optString("f", "");
+                m.image = o.optString("i", "");
                 out.add(m);
             }
         } catch (Exception ignored) {
@@ -176,11 +195,17 @@ public final class Agents {
     }
 
     public static void addMsg(Context c, String id, boolean user, String text) {
+        addMsg(c, id, user, text, "", "");
+    }
+
+    public static void addMsg(Context c, String id, boolean user, String text, String file, String image) {
         List<Msg> list = history(c, id);
         Msg m = new Msg();
         m.user = user;
         m.text = text == null ? "" : text;
         m.ts = System.currentTimeMillis();
+        m.file = file == null ? "" : file;
+        m.image = image == null ? "" : image;
         list.add(m);
         while (list.size() > 60) list.remove(0);
         saveHistory(c, id, list);
@@ -198,6 +223,8 @@ public final class Agents {
                 o.put("u", m.user);
                 o.put("t", m.text);
                 o.put("ts", m.ts);
+                if (m.file != null && !m.file.isEmpty()) o.put("f", m.file);
+                if (m.image != null && !m.image.isEmpty()) o.put("i", m.image);
                 arr.put(o);
             }
             sp(c).edit().putString("chat_" + id, arr.toString()).apply();
@@ -209,12 +236,29 @@ public final class Agents {
 
     /** نظام الوكيل: تعليماته + قواعد التطبيق. */
     public static String systemFor(Agent a) {
-        return "أنت وكيل اسمه «" + a.name + "» ودوره: " + a.role + "، جوه تطبيق «مساعدي» على موبايل أندرويد.\n"
-                + "تعليماتك:\n" + a.instructions + "\n\n"
-                + "قواعد عامة: اكتب بالعربي الواضح. ما تختلقش أرقام أو أسماء أو مصادر أو شهادات. "
-                + "اللي مش معروف اكتبه «[مطلوب]» أو اسأل سؤال واحد قصير. "
-                + "ردودك جاهزة للاستخدام: عناوين ونقاط، أو جدول Markdown لو الطلب جدول. "
-                + "ما تدّعيش إنك نفّذت حاجة خارج المحادثة.";
+        return systemFor(a, true);
+    }
+
+    public static String systemFor(Agent a, boolean firstMessage) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("أنت وكيل اسمه «").append(a.name).append("» ودوره: ").append(a.role)
+                .append("، جوه تطبيق «مساعدي» على موبايل أندرويد.\n");
+        sb.append("تعليماتك:\n").append(a.instructions).append("\n\n");
+        sb.append("قواعد عامة:\n");
+        sb.append("- اكتب بالعربي الواضح، وخلي الرد قصير ومباشر. مفيش مقدمات ولا حشو.\n");
+        sb.append("- ما تختلقش أرقام أو أسماء أو مصادر أو شهادات. اللي مش معروف اكتبه «[مطلوب]».\n");
+        sb.append("- ما تدّعيش إنك نفّذت حاجة خارج المحادثة.\n");
+        sb.append("- ما تستخدمش عناوين مرقّمة ١-٢-٣-٤ لكل طلب بسيط. النقاط بس لما تكون فعلًا محتاجة.\n");
+        sb.append("- ما تسألش سؤال ختامي عن حاجة المستخدم قالها أو واضحة من السياق.\n");
+        sb.append("- «الاثنين» أو «الاتنين»: افهمها من السياق — لو الطلب فيه حاجتين أو المستخدم بيوافق "
+                + "على اختيارين يبقى معناها «both»، ولو الكلام عن مواعيد أو أيام يبقى يوم الاثنين. "
+                + "ما تسألش لو السياق واضح.\n");
+        if (firstMessage) {
+            sb.append("- لو دي أول رسالة في المحادثة، عرّف بنفسك في سطر واحد بس وبعدها ادخل في الشغل.\n");
+        } else {
+            sb.append("- دي رسالة متابعة: ممنوع تعرّف بنفسك تاني أو تكرر اسمك ودورك. ادخل في المطلوب على طول.\n");
+        }
+        return sb.toString();
     }
 
     public static String promptFor(Agent a, String task) {
@@ -235,6 +279,7 @@ public final class Agents {
         public String error = "";
         public String saved = "";
         public boolean truncated;
+        public String image = "";
         public Agent agent;
         public String task = "";
     }
@@ -242,8 +287,22 @@ public final class Agents {
     /** سقف توكنز أعلى للوكلاء (المهام الطويلة كانت بتتقصّ على ٩٠٠). */
     public static final int AGENT_MAX_TOKENS = 3000;
 
+    /** كلمات معناها إن المطلوب صورة/تصميم فعلي مش كلام. */
+    public static boolean wantsVisual(Agent a, String task) {
+        String t = lower(task);
+        String[] keys = {"لوجو", "شعار", "بوست", "ستوري", "ستورى", "بانر", "غلاف", "تصميم",
+                "اعلان", "إعلان", "صورة", "بوستر", "هوية", "logo", "poster", "banner", "cover",
+                "design", "image", "brand"};
+        for (String k : keys) if (t.contains(lower(k))) return true;
+        return false;
+    }
+
     /** ينفّذ مهمة الوكيل ويحفظ الناتج في مكتبة الملفات تلقائيًا. */
     public static Run run(Context c, Prefs p, Agent a, String task) {
+        return run(c, p, a, task, true);
+    }
+
+    public static Run run(Context c, Prefs p, Agent a, String task, boolean firstMessage) {
         Run out = new Run();
         String prov = providerFor(p, a);
         if (prov.isEmpty()) {
@@ -252,7 +311,33 @@ public final class Agents {
         }
         String key = p.apiKey(prov);
         String model = p.model(prov);
-        AiClient.Reply r = AiClient.askAs(prov, key, model, promptFor(a, task), systemFor(a),
+        String system = systemFor(a, firstMessage);
+
+        // طلب تصميم/صورة: بنولّد صورة حقيقية بدل كلام عن التصميم
+        if (wantsVisual(a, task)) {
+            ImageGen.Result ir = ImageGen.generate(Design.bgPrompt(task, Design.TPLS[0]), 768, 768);
+            if (ir != null && ir.ok && ir.image != null && ir.image.length > 1000) {
+                String iname = "agent-" + asciiSlug(a) + "-" + stamp() + ".png";
+                Library.add(c, iname, "image/png", ir.image);
+                out.image = iname;
+            }
+            AiClient.Reply cap = AiClient.askAs(prov, key, model,
+                    "طلب المستخدم: " + task + "\nاكتب تعليق عربي قصير (سطرين بحد أقصى): الفكرة والألوان. "
+                            + "مفيش تعريف بنفسك ومفيش عناوين.",
+                    system, p.aiTimeoutSec(), 300);
+            out.ok = true;
+            String caption = cap.ok && cap.text != null ? cap.text.trim() : "";
+            if (out.image.isEmpty()) {
+                out.text = "الصورة مش اتولدت" + (ir == null ? "" : ": " + ir.error)
+                        + (caption.isEmpty() ? "" : "\n" + caption);
+            } else {
+                out.text = caption.isEmpty() ? "التصميم جاهز — لو عايز تعديل قولّي (لون، شكل، نص)." : caption;
+                out.saved = out.image;
+            }
+            return out;
+        }
+
+        AiClient.Reply r = AiClient.askAs(prov, key, model, promptFor(a, task), system,
                 p.aiTimeoutSec(), AGENT_MAX_TOKENS);
         if (!r.ok) {
             out.error = r.error == null || r.error.isEmpty() ? "المزود مردّش" : r.error;
@@ -276,7 +361,7 @@ public final class Agents {
     /** يحفظ ناتج الوكيل في مكتبة الملفات (Markdown، وExcel لو فيه جدول). */
     static String fileOutput(Context c, Agent a, String task, String text) {
         try {
-            String slug = a.name.replaceAll("\\s+", "-");
+            String slug = asciiSlug(a);
             String stamp = stamp();
             String md = "# " + a.name + " — " + a.role + "\n\n"
                     + "**المهمة:** " + (task == null ? "" : task) + "\n\n" + text + "\n";

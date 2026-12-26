@@ -1,12 +1,14 @@
 package com.mr.musaed;
 
 import android.app.Activity;
+import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -170,23 +172,81 @@ public class AgentChatActivity extends Activity {
     }
 
     private View bubble(Agents.Msg m) {
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.HORIZONTAL);
-        wrap.setGravity(m.user ? Gravity.END : Gravity.START);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(m.user ? Gravity.END : Gravity.START);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        wlp.bottomMargin = Ui.dp(this, 8);
-        wrap.setLayoutParams(wlp);
+        wlp.bottomMargin = Ui.dp(this, 10);
+        col.setLayoutParams(wlp);
 
-        TextView t = tv(m.text, 13f, m.user ? 0xFFFFFFFF : Ui.color("#101828"), false);
-        t.setTextIsSelectable(true);
-        t.setBackground(Ui.round(m.user ? 0xFF2D6CDF : 0xFFFFFFFF, 16f, this));
-        t.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 0.86f);
-        t.setLayoutParams(tlp);
-        wrap.addView(t);
-        return wrap;
+        if (!m.image.isEmpty()) {
+            java.io.File f = libraryFile(m.image);
+            if (f != null) {
+                ImageView iv = new ImageView(this);
+                iv.setAdjustViewBounds(true);
+                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                iv.setBackground(Ui.round(0xFFE9ECF3, 16f, this));
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inSampleSize = 2;
+                try {
+                    iv.setImageBitmap(BitmapFactory.decodeFile(f.getAbsolutePath(), o));
+                } catch (Exception ignored) {
+                }
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 260));
+                ilp.bottomMargin = Ui.dp(this, 6);
+                iv.setLayoutParams(ilp);
+                iv.setOnClickListener(v -> {
+                    android.content.Intent it = new android.content.Intent(this, ImageToolsActivity.class);
+                    it.putExtra("image_path", f.getAbsolutePath());
+                    startActivity(it);
+                });
+                col.addView(iv);
+            }
+        }
+
+        if (!m.text.trim().isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText(Md.render(m.text), TextView.BufferType.SPANNABLE);
+            t.setTextSize(13.5f);
+            t.setTextColor(m.user ? 0xFFFFFFFF : Ui.color("#101828"));
+            t.setTextIsSelectable(true);
+            t.setLineSpacing(Ui.dp(this, 2), 1f);
+            t.setBackground(Ui.round(m.user ? 0xFF2D6CDF : 0xFFFFFFFF, 16f, this));
+            t.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0.88f);
+            t.setLayoutParams(tlp);
+            col.addView(t);
+        }
+
+        if (!m.file.isEmpty() && !m.file.equals(m.image)) {
+            TextView chip = new TextView(this);
+            chip.setText("📄 " + m.file);
+            chip.setTextSize(11.5f);
+            chip.setTextColor(Ui.color("#1E4FA8"));
+            chip.setBackground(Ui.round(0xFFE7EEFC, 12f, this));
+            chip.setPadding(Ui.dp(this, 10), Ui.dp(this, 7), Ui.dp(this, 10), Ui.dp(this, 7));
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            flp.topMargin = Ui.dp(this, 6);
+            chip.setLayoutParams(flp);
+            chip.setOnClickListener(v -> startActivity(
+                    new android.content.Intent(this, FilesActivity.class)));
+            col.addView(chip);
+        }
+        return col;
+    }
+
+    private java.io.File libraryFile(String name) {
+        try {
+            for (Library.Item it : Library.list(this)) {
+                if (it.name.equals(name)) return Library.fileOf(this, it.id);
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 
     private void send() {
@@ -197,26 +257,31 @@ public class AgentChatActivity extends Activity {
             return;
         }
         input.setText("");
+        final boolean first = Agents.history(this, agent.id).isEmpty();
         Agents.addMsg(this, agent.id, true, task);
         renderMessages();
         busy = true;
         status.setText(agent.name + " بيشتغل…");
         pool.execute(() -> {
-            Agents.Run r = Agents.run(this, prefs, agent, task);
+            Agents.Run r = Agents.run(this, prefs, agent, task, first);
             runOnUiThread(() -> {
                 busy = false;
                 if (!r.ok) {
                     Agents.addMsg(this, agent.id, false, "تعذّر التنفيذ: " + r.error);
                     status.setText("فشل — " + r.error);
                 } else {
-                    String body = r.text;
+                    String file = "";
+                    String image = "";
                     if (r.saved != null && !r.saved.isEmpty()) {
-                        body = body + "\n\n— اتحفظ في «ملفاتي»: " + r.saved;
+                        if (r.saved.endsWith(".png")) image = r.saved;
+                        else file = r.saved;
+                        int plus = r.saved.indexOf(" + ");
+                        if (plus > 0) file = r.saved;
                     }
-                    Agents.addMsg(this, agent.id, false, body);
+                    Agents.addMsg(this, agent.id, false, r.text, file, image);
                     status.setText(r.saved == null || r.saved.isEmpty()
-                            ? "تم — الناتج في الشات"
-                            : "تم — الناتج اتحفظ في «ملفاتي»: " + r.saved);
+                            ? "تم — الرد في الشات"
+                            : "تم — اتحفظ في «ملفاتي»");
                 }
                 renderMessages();
             });

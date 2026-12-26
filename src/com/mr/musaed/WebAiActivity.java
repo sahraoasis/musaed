@@ -12,13 +12,20 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
 import android.webkit.CookieManager;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
@@ -40,6 +47,13 @@ public class WebAiActivity extends Activity {
     private Runnable timeoutRun;
     private boolean waiting = false;
     private boolean pendingConvert = false;
+    private FrameLayout webWrap;
+    private LinearLayout errorBox;
+    private TextView errorText;
+    private TextView errorUrl;
+    private boolean pageLoaded = false;
+    private boolean renderGone = false;
+    private Runnable watchdog;
 
     /** مضيفات إعلانات وتتبع بنقطعها. */
     private static final String[] BLOCKED = {
@@ -50,6 +64,17 @@ public class WebAiActivity extends Activity {
             "pubmatic.com", "casalemedia.com", "adnxs.com", "moatads.com", "adsafeprotected.com",
             "bluekai.com", "demdex.net", "branch.io", "appsflyer.com", "adjust.com", "newrelic.com",
             "bugsnag.com", "sentry.io", "fullstory.com", "mixpanel.com", "segment.io", "amplitude.com"
+    };
+
+    /** مضيفات أساسية ما ينفعش نقطعها أبدًا (بتكسر المواقع). */
+    private static final String[] ALLOW = {
+            "google.com", "googleapis.com", "gstatic.com", "googleusercontent.com", "withgoogle.com",
+            "openai.com", "oaistatic.com", "oaiusercontent.com", "chatgpt.com",
+            "anthropic.com", "claude.ai", "perplexity.ai", "x.ai", "grok.com",
+            "mistral.ai", "huggingface.co", "hf.co", "qwen.ai", "alibabacloud.com",
+            "meta.ai", "deepseek.com", "jsdelivr.net", "cloudflare.com", "github.com",
+            "githubusercontent.com", "microsoft.com", "copilot.microsoft.com", "bing.com",
+            "duckduckgo.com", "live.com", "msn.com"
     };
 
     @Override
@@ -153,15 +178,23 @@ public class WebAiActivity extends Activity {
         root.addView(status);
 
         // ---- الويب ----
+        webWrap = new FrameLayout(this);
         web = new WebView(this);
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
+        ws.setJavaScriptCanOpenWindowsAutomatically(true);
         ws.setDomStorageEnabled(true);
         ws.setDatabaseEnabled(true);
+        ws.setLoadsImagesAutomatically(true);
         ws.setUseWideViewPort(true);
         ws.setLoadWithOverviewMode(true);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        ws.setSupportMultipleWindows(false);
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         ws.setMediaPlaybackRequiresUserGesture(true);
+        ws.setUserAgentString(chromeUa());
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
@@ -169,17 +202,18 @@ public class WebAiActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,
-                                                                            android.webkit.WebResourceRequest req) {
-                if (!prefs.webAds()) return null;
+                                                                            WebResourceRequest req) {
+                if (!prefs.webAds() || req == null) return null;
                 try {
+                    if (req.isForMainFrame()) return null;
                     String host = req.getUrl().getHost();
-                    if (host != null) {
-                        String h = host.toLowerCase();
-                        for (String b : BLOCKED) {
-                            if (h.equals(b) || h.endsWith("." + b)) {
-                                return new android.webkit.WebResourceResponse("text/plain", "utf-8",
-                                        new java.io.ByteArrayInputStream(new byte[0]));
-                            }
+                    if (host == null) return null;
+                    String h = host.toLowerCase();
+                    if (allowedHost(h) || sameSite(h)) return null;
+                    for (String b : BLOCKED) {
+                        if (h.equals(b) || h.endsWith("." + b)) {
+                            return new android.webkit.WebResourceResponse("text/plain", "utf-8",
+                                    new java.io.ByteArrayInputStream(new byte[0]));
                         }
                     }
                 } catch (Exception ignored) {
@@ -188,18 +222,77 @@ public class WebAiActivity extends Activity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                pageLoaded = false;
+                hideError();
+                status.setText("بيفتح…");
+                startWatchdog();
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                pageLoaded = true;
+                ui.removeCallbacks(watchdog);
+                hideError();
                 status.setText("جاهز — اتكلم أو اكتب في الموقع");
                 try {
                     CookieManager.getInstance().flush();
                 } catch (Exception ignored) {
                 }
             }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
+                super.onReceivedError(view, req, err);
+                if (req == null || !req.isForMainFrame()) return;
+                String desc = "";
+                try {
+                    desc = err == null ? "" : String.valueOf(err.getDescription());
+                } catch (Exception ignored) {
+                }
+                showError("الموقع مفتحش" + (desc.isEmpty() ? "" : " — " + desc), req.getUrl().toString());
+            }
+
+            @Override
+            @SuppressWarnings("deprecation")
+            public void onReceivedError(WebView view, int code, String description, String failingUrl) {
+                super.onReceivedError(view, code, description, failingUrl);
+                if (Build.VERSION.SDK_INT >= 23) return;
+                if (failingUrl != null && view.getUrl() != null && failingUrl.equals(view.getUrl())) {
+                    showError("الموقع مفتحش" + (description == null ? "" : " — " + description), failingUrl);
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest req,
+                                            android.webkit.WebResourceResponse res) {
+                super.onReceivedHttpError(view, req, res);
+                if (req == null || !req.isForMainFrame() || res == null) return;
+                int code = res.getStatusCode();
+                if (code >= 400) {
+                    showError("الموقع رد بكود " + code + " — غالبًا رافض المتصفح الداخلي.", req.getUrl().toString());
+                }
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                renderGone = true;
+                pageLoaded = false;
+                showError("الصفحة وقعت (نفدت ذاكرة المتصفح الداخلي). جرّب تحاول تاني.", site.url);
+                return true;
+            }
         });
         web.setWebChromeClient(new WebChromeClient());
         applyDesktop();
-        root.addView(web, new LinearLayout.LayoutParams(
+        webWrap.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        errorBox = buildErrorBox();
+        webWrap.addView(errorBox, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        errorBox.setVisibility(View.GONE);
+        root.addView(webWrap, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // ---- شريط سفلي: مايك + تحويل الرد لملف ----
@@ -250,6 +343,7 @@ public class WebAiActivity extends Activity {
         m.getMenu().add(0, 2, 1, prefs.webAds() ? "حجب الإعلانات ✓" : "حجب الإعلانات");
         m.getMenu().add(0, 3, 2, "إعادة تحميل");
         m.getMenu().add(0, 4, 3, "نسخ الرابط");
+        m.getMenu().add(0, 5, 4, "افتح في كروم");
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1:
@@ -264,6 +358,9 @@ public class WebAiActivity extends Activity {
                     return true;
                 case 3:
                     web.reload();
+                    return true;
+                case 5:
+                    openInChrome();
                     return true;
                 case 4:
                     try {
@@ -280,19 +377,190 @@ public class WebAiActivity extends Activity {
         m.show();
     }
 
+    /** إصدار كروم اللي جوه WebView الجهاز. */
+    private String engineVersion() {
+        try {
+            String def = WebSettings.getDefaultUserAgent(this);
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("Chrome/([0-9]+(?:\\.[0-9]+)*)").matcher(def);
+            if (m.find()) return m.group(1);
+        } catch (Exception ignored) {
+        }
+        return "120.0.0.0";
+    }
+
+    /** UA كروم موبايل حديث: نشيل علامة WebView (wv) وVersion/ اللي المواقع بترفضها. */
+    private String chromeUa() {
+        String def;
+        try {
+            def = WebSettings.getDefaultUserAgent(this);
+        } catch (Exception e) {
+            return "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) "
+                    + "Chrome/120.0.0.0 Mobile Safari/537.36";
+        }
+        String ua = def.replace("; wv", "").replace(" wv", "")
+                .replaceAll("Version/[0-9.]+\\s*", "");
+        if (!ua.contains("Mobile")) ua = ua + " Mobile";
+        return ua;
+    }
+
+    private boolean allowedHost(String h) {
+        for (String a : ALLOW) if (h.equals(a) || h.endsWith("." + a)) return true;
+        return false;
+    }
+
+    /** نفس موقع الصفحة أو نفس الدومين الأساسي. */
+    private boolean sameSite(String h) {
+        try {
+            String page = site == null ? "" : site.url;
+            String ph = Uri.parse(page).getHost();
+            if (ph == null) return false;
+            ph = ph.toLowerCase();
+            if (ph.startsWith("www.")) ph = ph.substring(4);
+            if (h.equals(ph) || h.endsWith("." + ph)) return true;
+            String base = baseDomain(ph);
+            return !base.isEmpty() && (h.equals(base) || h.endsWith("." + base));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String baseDomain(String host) {
+        String[] parts = host.split("\\.");
+        if (parts.length < 2) return host;
+        return parts[parts.length - 2] + "." + parts[parts.length - 1];
+    }
+
+    private void startWatchdog() {
+        ui.removeCallbacks(watchdog);
+        watchdog = () -> {
+            if (!pageLoaded && errorBox != null && errorBox.getVisibility() != View.VISIBLE) {
+                showError("الموقع مفتحش في ٢٥ ثانية — ممكن يكون بطيء أو رافض المتصفح الداخلي.",
+                        web == null ? site.url : web.getUrl());
+            }
+        };
+        ui.postDelayed(watchdog, 25000);
+    }
+
+    private LinearLayout buildErrorBox() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(Ui.color("#F4F6FB"));
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        int pad = Ui.dp(this, 24);
+        box.setPadding(pad, pad, pad, pad);
+
+        TextView t = tv("الصفحة مش راضية تفتح", 17f, Ui.color("#101828"), true);
+        t.setGravity(Gravity.CENTER);
+        box.addView(t);
+
+        errorText = tv("", 12.5f, Ui.color("#667085"), false);
+        errorText.setGravity(Gravity.CENTER);
+        errorText.setPadding(0, Ui.dp(this, 10), 0, 0);
+        box.addView(errorText);
+
+        errorUrl = tv("", 10.5f, Ui.color("#98A2B3"), false);
+        errorUrl.setGravity(Gravity.CENTER);
+        errorUrl.setPadding(0, Ui.dp(this, 6), 0, 0);
+        box.addView(errorUrl);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = Ui.dp(this, 18);
+        row.setLayoutParams(rlp);
+
+        TextView retry = tv("حاول تاني", 13.5f, 0xFFFFFFFF, true);
+        retry.setGravity(Gravity.CENTER);
+        retry.setBackground(Ui.round(0xFF2D6CDF, 16f, this));
+        retry.setPadding(Ui.dp(this, 18), Ui.dp(this, 11), Ui.dp(this, 18), Ui.dp(this, 11));
+        retry.setOnClickListener(v -> retryLoad());
+        row.addView(retry);
+
+        TextView chrome = tv("افتح في كروم", 13.5f, Ui.color("#2D6CDF"), true);
+        chrome.setGravity(Gravity.CENTER);
+        chrome.setBackground(Ui.round(0xFFE7EEFC, 16f, this));
+        chrome.setPadding(Ui.dp(this, 18), Ui.dp(this, 11), Ui.dp(this, 18), Ui.dp(this, 11));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMarginStart(Ui.dp(this, 8));
+        chrome.setLayoutParams(clp);
+        chrome.setOnClickListener(v -> openInChrome());
+        row.addView(chrome);
+        box.addView(row);
+
+        TextView hint = tv("لو الموقع بيفتح في كروم ومش هنا، المشكلة في المتصفح الداخلي (WebView) "
+                + "اللي على الجهاز — تحديثه من جوجل بلاي بيحل معظم الحالات.", 11f,
+                Ui.color("#98A2B3"), false);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0, Ui.dp(this, 16), 0, 0);
+        box.addView(hint);
+        return box;
+    }
+
+    private void showError(String message, String url) {
+        pageLoaded = false;
+        if (errorBox == null) return;
+        errorText.setText(message);
+        errorUrl.setText(url == null ? "" : url);
+        errorBox.setVisibility(View.VISIBLE);
+        status.setText("مشكلة في التحميل");
+        ui.removeCallbacks(watchdog);
+    }
+
+    private void hideError() {
+        if (errorBox != null) errorBox.setVisibility(View.GONE);
+    }
+
+    private void retryLoad() {
+        hideError();
+        if (renderGone || web == null) {
+            recreate();
+            return;
+        }
+        pageLoaded = false;
+        status.setText("بيحاول تاني…");
+        startWatchdog();
+        try {
+            web.reload();
+        } catch (Exception e) {
+            recreate();
+        }
+    }
+
+    private void openInChrome() {
+        String url = web != null && web.getUrl() != null ? web.getUrl() : site.url;
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        i.setPackage("com.android.chrome");
+        try {
+            startActivity(i);
+            return;
+        } catch (Exception ignored) {
+        }
+        i.setPackage(null);
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            Ui.toast(this, "مفيش متصفح على الجهاز");
+        }
+    }
+
     private void applyDesktop() {
         if (web == null) return;
         WebSettings ws = web.getSettings();
         if (prefs.webDesktop()) {
             ws.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                    + "(KHTML, like Gecko) Chrome/124.0 Safari/537.36");
+                    + "(KHTML, like Gecko) Chrome/" + engineVersion() + " Safari/537.36");
             ws.setUseWideViewPort(true);
             ws.setLoadWithOverviewMode(true);
             ws.setSupportZoom(true);
             ws.setBuiltInZoomControls(true);
             ws.setDisplayZoomControls(false);
         } else {
-            ws.setUserAgentString(null);
+            ws.setUserAgentString(chromeUa());
             ws.setUseWideViewPort(true);
             ws.setLoadWithOverviewMode(true);
         }
