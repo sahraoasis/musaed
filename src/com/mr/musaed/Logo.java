@@ -1,19 +1,30 @@
 package com.mr.musaed;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 
-/** لوجو مرسوم بالكود: بادج هندسي + أيقونة + اسم عربي حقيقي. مفيش موديل صور ولا حروف مخترعة. */
+/**
+ * لوجو مرسوم بالكود: خط عربي حقيقي مدمج + شكل من أربع تركيبات.
+ * مفيش موديل صور ولا حروف مخترعة ولا علامة مائية.
+ */
 public final class Logo {
 
     public static final String[] ICONS = {"coffee", "leaf", "pen", "camera", "fork", "star", "spark", "heart", "cart", "home"};
+    public static final String[] FAMILIES = {"cairo", "tajawal", "almarai"};
+    public static final String[] STYLES = {"wordmark", "monogram", "badge", "horizontal"};
+
+    private static final java.util.HashMap<String, Typeface> CACHE = new java.util.HashMap<>();
 
     private Logo() {}
+
+    // ---------- اختيار من كلام الطلب ----------
 
     /** يختار الأيقونة من كلام الطلب. */
     public static String iconFor(String task) {
@@ -49,59 +60,264 @@ public final class Logo {
         return 0xFF2D6CDF;
     }
 
+    /** الخط من كلام الطلب: كايرو (افتراضي) / تجوال / المراعي. */
+    public static String familyFor(String task) {
+        String t = task == null ? "" : task.toLowerCase(java.util.Locale.ROOT);
+        if (has(t, "تجوال", "tajawal", "طجوال")) return "tajawal";
+        if (has(t, "المراعي", "almarai", "المراعى")) return "almarai";
+        return "cairo";
+    }
+
+    /** التركيبة من كلام الطلب: اسم لوحده (افتراضي) / مونوجرام / بادج / أفقي. */
+    public static String styleFor(String task) {
+        String t = task == null ? "" : task.toLowerCase(java.util.Locale.ROOT);
+        if (has(t, "مونوجرام", "monogram", "حرف واحد", "حرفين", "حروف")) return "monogram";
+        if (has(t, "أفقي", "افقي", "جانبي", "horizontal")) return "horizontal";
+        if (has(t, "بادج", "badge", "دائري", "دايرة", "دائرة", "مربع", "بأيقونة", "بايقونة")) return "badge";
+        if (has(t, "اسم لوحده", "الاسم لوحده", "اسم لوحدها", "وردمارك", "wordmark", "اسم بس")) return "wordmark";
+        return "wordmark";
+    }
+
+    /** بيقطع كلام الخط والشكل من اسم العلامة. */
+    public static String cutStyleWords(String name) {
+        if (name == null) return "";
+        String s = name;
+        String[] cuts = {"بخط", "خط ", "ستايل", "ستايلش", "لوحده", "لوحدها", "أفقي", "افقي", "مونوجرام",
+                "بادج", "دائري", "دايرة", "دائرة", "مربع", "باللون", "بلون", "بألوان", "بألوان", "بالوان",
+                "على شكل", "بتاع", "من فضلك", "لو سمحت"};
+        for (String c : cuts) {
+            int i = s.indexOf(c);
+            if (i > 0) s = s.substring(0, i);
+        }
+        return s.trim();
+    }
+
+    public static String familyArabic(String f) {
+        if ("tajawal".equals(f)) return "تجوال";
+        if ("almarai".equals(f)) return "المراعي";
+        return "كايرو";
+    }
+
+    public static String styleArabic(String s) {
+        if ("monogram".equals(s)) return "مونوجرام";
+        if ("badge".equals(s)) return "بادج بأيقونة";
+        if ("horizontal".equals(s)) return "أفقي";
+        return "الاسم لوحده";
+    }
+
+    private static Typeface face(Context ctx, String family, boolean bold) {
+        String key = family + (bold ? "-bold" : "-light");
+        Typeface tf = CACHE.get(key);
+        if (tf != null) return tf;
+        try {
+            tf = Typeface.createFromAsset(ctx.getAssets(), "fonts/" + key + ".ttf");
+        } catch (Throwable e) {
+            tf = Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL);
+        }
+        CACHE.put(key, tf);
+        return tf;
+    }
+
+    // ---------- الرسم ----------
+
     /** بيرسم اللوجو كامل: ١٠٨٠×١٠٨٠. */
-    public static Bitmap render(int size, String name, String tagline, String iconKey,
-                                int brand, boolean circle) {
+    public static Bitmap render(Context ctx, int size, String name, String tagline, String iconKey,
+                                int brand, boolean circle, String family, String style) {
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bm);
         cv.drawColor(0xFFF7F8FB);
+        String fam = family == null || family.isEmpty() ? "cairo" : family;
+        String st = style == null || style.isEmpty() ? "wordmark" : style;
+        Typeface bold = face(ctx, fam, true), light = face(ctx, fam, false);
+        String n = name == null ? "" : name.trim();
+        String tg = tagline == null ? "" : tagline.trim();
+        if ("monogram".equals(st)) drawMonogram(cv, size, n, brand, circle, bold);
+        else if ("badge".equals(st)) drawBadge(cv, size, n, tg, iconKey, brand, circle, bold, light);
+        else if ("horizontal".equals(st)) drawHorizontal(cv, size, n, tg, iconKey, brand, circle, bold, light);
+        else drawWordmark(cv, size, n, tg, brand, bold, light);
+        return bm;
+    }
 
-        float badge = size * 0.42f;
-        float bx = (size - badge) / 2f;
-        float by = size * 0.13f;
+    private static Paint textPaint(int color, Typeface tf, float size) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(color);
+        p.setTypeface(tf);
+        p.setTextSize(size);
+        p.setTextAlign(Paint.Align.CENTER);
+        return p;
+    }
+
+    private static float inkH(Paint p, String s) {
+        Rect r = new Rect();
+        p.getTextBounds(s, 0, s.length(), r);
+        return r.height();
+    }
+
+    private static float inkW(Paint p, String s) {
+        Rect r = new Rect();
+        p.getTextBounds(s, 0, s.length(), r);
+        return r.width();
+    }
+
+    /** يصغّر الخط لحد ما الكلام يدخل في العرض المتاح. */
+    private static void fit(Paint p, String s, float maxW) {
+        if (s == null || s.isEmpty() || maxW <= 0) return;
+        for (int i = 0; i < 3; i++) {
+            float w = inkW(p, s);
+            if (w <= maxW || w < 1f) return;
+            p.setTextSize(p.getTextSize() * (maxW / w) * 0.995f);
+        }
+    }
+
+    /** بيرسم نص بحيث مركز الحبر بتاعه يبقى عند cy (توسيط بصري مش هوامش). */
+    private static void drawInk(Canvas cv, String s, float cx, float cy, Paint p) {
+        if (s == null || s.isEmpty()) return;
+        Rect r = new Rect();
+        p.getTextBounds(s, 0, s.length(), r);
+        float baseline = cy - (r.top + r.bottom) / 2f;
+        cv.drawText(s, cx, baseline, p);
+    }
+
+    private static void mark(Canvas cv, float cx, float cy, float d, int brand, boolean circle) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(brand);
         if (circle) {
-            cv.drawCircle(size / 2f, by + badge / 2f, badge / 2f, p);
+            cv.drawCircle(cx, cy, d / 2f, p);
         } else {
-            cv.drawRoundRect(new RectF(bx, by, bx + badge, by + badge), badge * 0.24f, badge * 0.24f, p);
+            cv.drawRoundRect(new RectF(cx - d / 2f, cy - d / 2f, cx + d / 2f, cy + d / 2f),
+                    d * 0.24f, d * 0.24f, p);
         }
-
-        // أيقونة بيضاء جوه البادج
-        Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG);
-        icon.setColor(0xFFFFFFFF);
-        icon.setStyle(Paint.Style.STROKE);
-        icon.setStrokeWidth(badge * 0.055f);
-        icon.setStrokeCap(Paint.Cap.ROUND);
-        icon.setStrokeJoin(Paint.Join.ROUND);
-        drawIcon(cv, iconKey, bx + badge / 2f, by + badge / 2f, badge * 0.52f, icon, p);
-
-        // الاسم
-        Paint np = new Paint(Paint.ANTI_ALIAS_FLAG);
-        np.setColor(0xFF101828);
-        np.setTextAlign(Paint.Align.CENTER);
-        np.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        float nameSize = size * 0.088f;
-        np.setTextSize(nameSize);
-        String n = name == null ? "" : name.trim();
-        if (n.length() > 22) {
-            nameSize = size * 0.066f;
-            np.setTextSize(nameSize);
-        }
-        float ny = by + badge + size * 0.13f;
-        cv.drawText(n, size / 2f, ny, np);
-
-        // سطر تحت
-        if (tagline != null && !tagline.trim().isEmpty()) {
-            Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
-            sp.setColor(0xFF667085);
-            sp.setTextAlign(Paint.Align.CENTER);
-            sp.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-            sp.setTextSize(size * 0.034f);
-            cv.drawText(tagline.trim(), size / 2f, ny + size * 0.072f, sp);
-        }
-        return bm;
     }
+
+    private static void icon(Canvas cv, String key, float cx, float cy, float d, Paint fill) {
+        Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
+        st.setColor(0xFFFFFFFF);
+        st.setStyle(Paint.Style.STROKE);
+        st.setStrokeWidth(d * 0.055f);
+        st.setStrokeCap(Paint.Cap.ROUND);
+        st.setStrokeJoin(Paint.Join.ROUND);
+        drawIcon(cv, key, cx, cy, d * 0.52f, st, fill);
+    }
+
+    /** ١) الاسم لوحده: كبير، بدون بادج. */
+    private static void drawWordmark(Canvas cv, int size, String n, String tg, int brand,
+                                     Typeface bold, Typeface light) {
+        Paint np = textPaint(0xFF101828, bold, size * 0.185f);
+        fit(np, n, size * 0.80f);
+        float ns = np.getTextSize();
+        float nh = inkH(np, n);
+        Paint tp = textPaint(0xFF667085, light, ns * 0.30f);
+        float th = 0f;
+        if (!tg.isEmpty()) {
+            fit(tp, tg, size * 0.62f);
+            th = inkH(tp, tg);
+        }
+        float gap = ns * 0.40f;
+        // شرطة لون قصيرة تحت الاسم كعلامة هوية
+        float ruleW = Math.min(size * 0.13f, ns * 1.1f);
+        float ruleH = size * 0.008f;
+        float ruleGap = ns * 0.34f;
+        float total = nh + ruleGap + ruleH + (tg.isEmpty() ? 0 : gap + th);
+        float y = (size - total) / 2f;
+        drawInk(cv, n, size / 2f, y + nh / 2f, np);
+        Paint rp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rp.setColor(brand);
+        cv.drawRoundRect(new RectF(size / 2f - ruleW / 2f, y + nh + ruleGap,
+                size / 2f + ruleW / 2f, y + nh + ruleGap + ruleH), ruleH / 2f, ruleH / 2f, rp);
+        if (!tg.isEmpty()) {
+            drawInk(cv, tg, size / 2f, y + nh + ruleGap + ruleH + gap + th / 2f, tp);
+        }
+    }
+
+    /** ٢) مونوجرام: أول حرف أو حرفين في مربع/دايرة. */
+    private static void drawMonogram(Canvas cv, int size, String n, int brand, boolean circle, Typeface bold) {
+        float d = size * 0.46f;
+        mark(cv, size / 2f, size / 2f, d, brand, circle);
+        String letters = initials(n);
+        Paint lp = textPaint(0xFFFFFFFF, bold, d * (letters.length() > 1 ? 0.34f : 0.46f));
+        drawInk(cv, letters, size / 2f, size / 2f, lp);
+    }
+
+    private static String initials(String n) {
+        String[] parts = n.trim().split("\\s+");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            if (p.isEmpty()) continue;
+            char c = p.charAt(0);
+            if (Character.isLetter(c)) {
+                if (sb.length() == 0 || sb.charAt(sb.length() - 1) != c) sb.append(c);
+            }
+            if (sb.length() == 2) break;
+        }
+        if (sb.length() == 0) sb.append(n.isEmpty() ? "؟" : n.substring(0, 1));
+        return sb.toString();
+    }
+
+    /** ٣) بادج: أيقونة في دايرة/مربع، والاسم تحته، وسطر أخف تحته. */
+    private static void drawBadge(Canvas cv, int size, String n, String tg, String iconKey, int brand,
+                                  boolean circle, Typeface bold, Typeface light) {
+        float badge = size * 0.32f;
+        Paint np = textPaint(0xFF101828, bold, size * 0.115f);
+        fit(np, n, size * 0.78f);
+        float ns = np.getTextSize();
+        float nh = inkH(np, n);
+        Paint tp = textPaint(0xFF667085, light, ns * 0.40f);
+        float th = 0f;
+        if (!tg.isEmpty()) {
+            fit(tp, tg, size * 0.60f);
+            th = inkH(tp, tg);
+        }
+        float g1 = badge * 0.20f;
+        float g2 = ns * 0.42f;
+        float total = badge + g1 + nh + (tg.isEmpty() ? 0 : g2 + th);
+        float top = (size - total) / 2f;
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(brand);
+        mark(cv, size / 2f, top + badge / 2f, badge, brand, circle);
+        icon(cv, iconKey, size / 2f, top + badge / 2f, badge, fill);
+        float y = top + badge + g1;
+        drawInk(cv, n, size / 2f, y + nh / 2f, np);
+        if (!tg.isEmpty()) drawInk(cv, tg, size / 2f, y + nh + g2 + th / 2f, tp);
+    }
+
+    /** ٤) أفقي: العلامة على اليمين (عربي) والاسم جنبها والسطر تحته. */
+    private static void drawHorizontal(Canvas cv, int size, String n, String tg, String iconKey, int brand,
+                                       boolean circle, Typeface bold, Typeface light) {
+        float badge = size * 0.22f;
+        float gap = size * 0.05f;
+        Paint np = textPaint(0xFF101828, bold, size * 0.115f);
+        Paint tp = textPaint(0xFF667085, light, size * 0.115f * 0.40f);
+        float avail = size - badge - gap - size * 0.10f;
+        fit(np, n, avail);
+        float ns = np.getTextSize();
+        tp.setTextSize(ns * 0.40f);
+        float th = 0f;
+        if (!tg.isEmpty()) {
+            fit(tp, tg, avail);
+            th = inkH(tp, tg);
+        }
+        float nh = inkH(np, n);
+        float g2 = ns * 0.34f;
+        float textH = nh + (tg.isEmpty() ? 0 : g2 + th);
+        float textW = Math.max(inkW(np, n), tg.isEmpty() ? 0 : inkW(tp, tg));
+        float totalH = Math.max(badge, textH);
+        float totalW = badge + gap + textW;
+        float top = (size - totalH) / 2f;
+        float left = (size - totalW) / 2f;
+        // العلامة على اليمين
+        float bx = left + totalW - badge / 2f;
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(brand);
+        mark(cv, bx, top + totalH / 2f, badge, brand, circle);
+        icon(cv, iconKey, bx, top + totalH / 2f, badge, fill);
+        // النص على الشمال
+        float tcx = left + textW / 2f;
+        float ty = top + (totalH - textH) / 2f;
+        drawInk(cv, n, tcx, ty + nh / 2f, np);
+        if (!tg.isEmpty()) drawInk(cv, tg, tcx, ty + nh + g2 + th / 2f, tp);
+    }
+
+    // ---------- الأيقونات ----------
 
     /** أيقونات هندسية بسيطة، كلها مقروءة في حجم صغير ومتصلة من غير قطع طايرة. */
     static void drawIcon(Canvas cv, String key, float cx, float cy, float s, Paint stroke, Paint fill) {
@@ -121,16 +337,13 @@ public final class Logo {
                 path.quadTo(right, bot, right, bot - h * 0.16f);
                 path.lineTo(right, top);
                 cv.drawPath(path, stroke);
-                // المقبض: بيبدأ وينتهي على حرف الجسم
                 path.reset();
                 path.moveTo(right, top + h * 0.14f);
                 path.cubicTo(right + h * 0.46f, top + h * 0.16f,
                         right + h * 0.46f, bot - h * 0.30f,
                         right, bot - h * 0.26f);
                 cv.drawPath(path, stroke);
-                // حرف الكوباية أعرض من الجسم
                 cv.drawLine(left - h * 0.10f, top, right + h * 0.10f, top, stroke);
-                // بخار: موجتين فوق الحرف
                 path.reset();
                 path.moveTo(cx - h * 0.30f, top - h * 0.16f);
                 path.quadTo(cx - h * 0.12f, top - h * 0.32f, cx - h * 0.30f, top - h * 0.48f);
@@ -142,7 +355,6 @@ public final class Logo {
                 break;
             }
             case "leaf": {
-                // ورقة لوزية مدببة + عرق + ساق متصلة
                 path.moveTo(cx + h * 0.58f, cy - h * 0.58f);
                 path.quadTo(cx - h * 0.86f, cy - h * 0.34f, cx - h * 0.06f, cy + h * 0.60f);
                 path.quadTo(cx + h * 0.64f, cy + h * 0.06f, cx + h * 0.58f, cy - h * 0.58f);
@@ -152,7 +364,6 @@ public final class Logo {
                 break;
             }
             case "pen": {
-                // قلم: جسم + سن مدبب، قطعة واحدة
                 path.moveTo(cx - h * 0.60f, cy + h * 0.62f);
                 path.lineTo(cx - h * 0.36f, cy + h * 0.06f);
                 path.lineTo(cx + h * 0.26f, cy - h * 0.60f);
@@ -166,7 +377,6 @@ public final class Logo {
                 RectF body = new RectF(cx - h * 0.72f, cy - h * 0.34f, cx + h * 0.72f, cy + h * 0.58f);
                 cv.drawRoundRect(body, h * 0.18f, h * 0.18f, stroke);
                 cv.drawCircle(cx, cy + h * 0.12f, h * 0.30f, stroke);
-                // بروز الفلاش: مفتوح من تحت ومتصل بجسم الكاميرا
                 path.moveTo(cx - h * 0.30f, cy - h * 0.34f);
                 path.lineTo(cx - h * 0.30f, cy - h * 0.52f);
                 path.quadTo(cx - h * 0.30f, cy - h * 0.62f, cx - h * 0.18f, cy - h * 0.62f);
@@ -177,7 +387,6 @@ public final class Logo {
                 break;
             }
             case "fork": {
-                // شوكة: ٣ أسنان + رأس + ساق
                 for (int i = -1; i <= 1; i++) {
                     float x = cx + i * h * 0.30f;
                     cv.drawLine(x, cy - h * 0.64f, x, cy - h * 0.06f, stroke);
@@ -207,7 +416,6 @@ public final class Logo {
                 break;
             }
             case "cart": {
-                // عربة: المقبض والسلة خط واحد، والعجلين لامسين السلة
                 path.moveTo(cx - h * 0.76f, cy - h * 0.58f);
                 path.lineTo(cx - h * 0.48f, cy - h * 0.58f);
                 path.lineTo(cx - h * 0.22f, cy + h * 0.20f);
@@ -220,7 +428,6 @@ public final class Logo {
                 break;
             }
             case "home": {
-                // بيت: سقف + حوائط بتعدّي خط السقف فبتتصل بيه
                 path.moveTo(cx - h * 0.68f, cy - h * 0.02f);
                 path.lineTo(cx, cy - h * 0.66f);
                 path.lineTo(cx + h * 0.68f, cy - h * 0.02f);
@@ -234,7 +441,6 @@ public final class Logo {
                 break;
             }
             default: {
-                // شرارة
                 path.moveTo(cx, cy - h * 0.72f);
                 path.lineTo(cx + h * 0.18f, cy - h * 0.18f);
                 path.lineTo(cx + h * 0.72f, cy);

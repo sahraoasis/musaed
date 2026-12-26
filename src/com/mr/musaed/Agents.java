@@ -317,20 +317,22 @@ public final class Agents {
         if (wantsVisual(a, task) && isLogoRequest(task)) {
             String iconKey = Logo.iconFor(task);
             int brand = Logo.colorFor(task);
-            String head = designHeadline(task, Design.guess(task));
-            String sub = designSub(task);
+            String fam = Logo.familyFor(task);
+            String style = Logo.styleFor(task);
+            String head = Logo.cutStyleWords(designHeadline(task, Design.guess(task)));
+            String sub = Logo.cutStyleWords(designSub(task));
             boolean circle = !lower(task).contains("مربع");
             String iname = "logo-" + asciiSlug(a) + "-" + stamp() + ".png";
             try {
-                android.graphics.Bitmap bm = Logo.render(1080, head, sub, iconKey, brand, circle);
+                android.graphics.Bitmap bm = Logo.render(c, 1080, head, sub, iconKey, brand, circle, fam, style);
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
                 bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
                 Library.add(c, iname, "image/png", bos.toByteArray());
                 out.image = iname;
                 out.ok = true;
-                out.text = "لوجو «" + head + "» — بادج " + (circle ? "دائري" : "مربع")
-                        + " وأيقونة " + iconArabic(iconKey) + " بلون " + Logo.hex(brand)
-                        + ". عايز نسخة بلون تاني أو مربعة؟ قوللي وأعملها.";
+                out.text = "لوجو «" + head + "» — " + Logo.styleArabic(style)
+                        + " بخط " + Logo.familyArabic(fam) + " بلون " + Logo.hex(brand) + "."
+                        + " عايز نسخة " + nextStyleHint(style) + "، أو بخط تاني (تجوال/المراعي)، أو بلون تاني؟ قوللي.";
                 out.saved = iname;
             } catch (Exception e) {
                 out.error = "مش قادر أرسم اللوجو";
@@ -399,6 +401,13 @@ public final class Agents {
     }
 
     /** طلب لوجو/شعار؟ اللوجو بيترسم بالكود بالكامل — مفيش موديل صور. */
+    static String nextStyleHint(String style) {
+        if ("wordmark".equals(style)) return "بادج أو مونوجرام أو أفقية";
+        if ("monogram".equals(style)) return "بالاسم كامل أو بادج";
+        if ("badge".equals(style)) return "بالاسم لوحده أو أفقية";
+        return "بالاسم لوحده أو بادج";
+    }
+
     public static boolean isLogoRequest(String task) {
         String t = lower(task);
         return t.contains("لوجو") || t.contains("شعار") || t.contains("logo")

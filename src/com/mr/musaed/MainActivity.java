@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         cardReply = findViewById(R.id.cardReply);
         replyTable = findViewById(R.id.replyTable);
         historyBox = findViewById(R.id.historyBox);
-        chipsBox = findViewById(R.id.chipsBox);
+        chipsBox = null; // الأوامر الجاهزة بقت الاختصارات الأربعة
         updateBar = findViewById(R.id.updateBar);
         tvMerged = findViewById(R.id.tvMerged);
         btnMode = findViewById(R.id.btnMode);
@@ -124,19 +124,21 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnSend).setOnClickListener(v -> submit(et.getText().toString()));
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
-        findViewById(R.id.btnFiles).setOnClickListener(v ->
-                startActivity(new Intent(this, FilesActivity.class)));
         findViewById(R.id.btnIcons).setOnClickListener(v ->
                 startActivity(new Intent(this, IconStudioActivity.class)));
         findViewById(R.id.btnDesign).setOnClickListener(v ->
                 startActivity(new Intent(this, DesignActivity.class)));
-        findViewById(R.id.btnAgents).setOnClickListener(v ->
-                startActivity(new Intent(this, AgentsActivity.class)));
+        // أيقونة الإعدادات: خط رفيع بلون هادي، مش دايرة رمادية تقيلة
+        try {
+            android.widget.ImageButton gear = findViewById(R.id.btnSettings);
+            android.graphics.drawable.Drawable gd = gear.getDrawable();
+            if (gd != null) gd.setColorFilter(Ui.color("#667085"), android.graphics.PorterDuff.Mode.SRC_IN);
+        } catch (Exception ignored) {
+        }
+        wireShortcuts();
         wireNav();
+        applyInsets();
         updateFilesCount();
-        ((TextView) findViewById(R.id.btnWeb)).setText("المواقع");
-        findViewById(R.id.btnWeb).setOnClickListener(v ->
-                startActivity(new Intent(this, SitesActivity.class)));
         findViewById(R.id.btnCopy).setOnClickListener(v -> {
             String t = tvReply.getText().toString();
             if (!t.isEmpty()) Ui.copy(this, t);
@@ -303,7 +305,7 @@ public class MainActivity extends Activity {
         Providers.P p = Providers.get(prefs.defaultProvider());
         boolean has = prefs.hasKey(p.id);
         tvProvider.setText(has ? ("المزود: " + p.label) : ("المزود: " + p.label + " — مفيش مفتاح"));
-        tvProvider.setTextColor(has ? Ui.color("#12B886") : Ui.color("#E5484D"));
+        tvProvider.setTextColor(has ? Ui.color("#98A2B3") : Ui.color("#E5484D"));
         updateModeChip();
     }
 
@@ -314,6 +316,7 @@ public class MainActivity extends Activity {
     }
 
     private void buildChips() {
+        if (chipsBox == null) return;
         chipsBox.removeAllViews();
         String[] chips = {"الكشاف", "مؤقت ١٠ دقايق", "منبه ٧ الصبح", "الطقس", "احسب ٢٥ في ٤", "افتح يوتيوب"};
         for (String c : chips) {
@@ -407,6 +410,49 @@ public class MainActivity extends Activity {
         mic.setBackgroundResource(R.drawable.bg_mic_active);
         setStatus("بيسمع… اتكلم");
         speech.start();
+    }
+
+    /** الاختصارات الأربعة: تنفيذ مباشر للكشاف والطقس، وقالب جاهز للمؤقت والمنبه. */
+    private void wireShortcuts() {
+        View flash = findViewById(R.id.btnScFlash);
+        if (flash != null) flash.setOnClickListener(v -> submit("الكشاف"));
+        View weather = findViewById(R.id.btnScWeather);
+        if (weather != null) weather.setOnClickListener(v -> submit("الطقس"));
+        View timer = findViewById(R.id.btnScTimer);
+        if (timer != null) timer.setOnClickListener(v -> {
+            et.setText("مؤقت ١٠ دقايق");
+            et.setSelection(et.getText().length());
+            et.requestFocus();
+        });
+        View alarm = findViewById(R.id.btnScAlarm);
+        if (alarm != null) alarm.setOnClickListener(v -> {
+            et.setText("منبه ٧ الصبح");
+            et.setSelection(et.getText().length());
+            et.requestFocus();
+        });
+    }
+
+    /** شريط الحالة وشريط الإيماءات: الليبلات تفضل ظاهرة فوق حرف الشاشة. */
+    private void applyInsets() {
+        final View root = findViewById(R.id.root);
+        if (root == null) return;
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            int top = ins.getSystemWindowInsetTop();
+            int bottom = ins.getSystemWindowInsetBottom();
+            if (v.getPaddingTop() != top) v.setPadding(0, top, 0, 0);
+            View nav = findViewById(R.id.bottomNav);
+            if (nav != null) {
+                int base = Ui.dp(this, 64);
+                android.view.ViewGroup.LayoutParams lp = nav.getLayoutParams();
+                if (lp != null && lp.height != base + bottom) {
+                    lp.height = base + bottom;
+                    nav.setLayoutParams(lp);
+                }
+                if (nav.getPaddingBottom() != bottom) nav.setPadding(0, 0, 0, bottom);
+            }
+            return ins;
+        });
+        root.requestApplyInsets();
     }
 
     private void wireNav() {
@@ -532,12 +578,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateFilesCount() {
-        try {
-            int n = Library.list(this).size();
-            TextView t = findViewById(R.id.tvFilesCount);
-            if (t != null) t.setText(n == 0 ? "" : n + " ملف");
-        } catch (Exception ignored) {
-        }
+        // عدد الملفات بقى في تبويب «ملفاتي» نفسه
     }
 
     private void stopListeningUi() {
