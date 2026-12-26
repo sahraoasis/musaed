@@ -323,9 +323,19 @@ public final class Agents {
             String head = Logo.cutStyleWords(designHeadline(task, Design.guess(task)));
             String sub = Logo.cutStyleWords(designSub(task));
             String iname = "logo-" + asciiSlug(a) + "-" + stamp() + ".png";
+            // المجال من الطلب: هو اللي بيحدد الشكل. لو مش واضح بنسأل المستخدم.
+            String field = LogoMarks.fieldFor(task);
+            if (field == null) {
+                out.ok = true;
+                out.text = "أعرف أعمل اللوجو، بس محتاج أعرف المجال عشان العلامة تبقى ليها معنى:"
+                        + " طبي · أكل ومطاعم · مقاهي · تجزئة · تعليم · سيارات وورش · عقارات · صيدلية ·"
+                        + " حلاقة · جيم · محطة بنزين · تقنية · مالي · شحن ولوجستيات."
+                        + " اكتبلي المجال (مثلًا «مقهى») وأنا أعمل اللوجو فورًا.";
+                return out;
+            }
             try {
                 // المارك بيترسم بالكود فورًا. الموديل اختياري بس لو الطلب قال «بالموديل».
-                String kind = LogoMarks.forDirection(dir);
+                String kind = LogoMarks.markFor(field);
                 boolean useModel = lower(task).contains("بالموديل") || lower(task).contains("موديل الصور");
                 android.graphics.Bitmap modelMark = null;
                 if (useModel) {
@@ -341,7 +351,8 @@ public final class Agents {
                 out.image = iname;
                 out.ok = true;
                 out.text = "لوجو «" + head + "» — اتجاه " + Logo.directionArabic(dir)
-                        + " بخط " + Logo.familyArabic(fam) + "، والمارك " + LogoMarks.arabicName(kind)
+                        + " بخط " + Logo.familyArabic(fam) + "، والمجال " + LogoMarks.fieldArabic(field)
+                        + " والمارك " + LogoMarks.arabicName(kind)
                         + " مرسوم بالكود بنسب محسوبة" + (modelMark == null ? "" : " (النسخة دي بالموديل)") + "."
                         + " عايز اتجاه تاني (" + nextStyleHint(dir) + ") أو مارك تاني؟ قوللي.";
                 out.saved = iname;
