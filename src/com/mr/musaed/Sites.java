@@ -38,6 +38,8 @@ public final class Sites {
     public static final Site[] ALL = new Site[]{
             new Site("gemini", "Gemini", "https://gemini.google.com/app", "gemini.google.com",
                     "✦", 0xFF4F7DF3, 0xFF8B5CF6),
+            new Site("flow", "جوجل فلو — فيديو وصور", "https://flow.google.com/", "flow.google.com",
+                    "▶", 0xFF4285F4, 0xFF7B61FF),
             new Site("chatgpt", "ChatGPT", "https://chatgpt.com/", "chatgpt.com",
                     "◎", 0xFF0B1220, 0xFF243044),
             new Site("claude", "Claude", "https://claude.ai/new", "claude.ai",

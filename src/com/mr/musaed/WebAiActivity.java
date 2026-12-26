@@ -54,6 +54,7 @@ public class WebAiActivity extends Activity {
     private boolean pageLoaded = false;
     private boolean renderGone = false;
     private Runnable watchdog;
+    private LinearLayout googleHint;
 
     /** مضيفات إعلانات وتتبع بنقطعها. */
     private static final String[] BLOCKED = {
@@ -98,6 +99,10 @@ public class WebAiActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {
+        }
         try {
             if (web != null) web.destroy();
         } catch (Exception ignored) {
@@ -164,6 +169,17 @@ public class WebAiActivity extends Activity {
         center.addView(titleView);
         top.addView(center);
 
+        TextView chromeBtn = tv("كروم ↗", 11.5f, Ui.color("#2D6CDF"), true);
+        chromeBtn.setGravity(Gravity.CENTER);
+        chromeBtn.setBackground(Ui.round(0xFFE7EEFC, 12f, this));
+        chromeBtn.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6));
+        chromeBtn.setOnClickListener(v -> openInChrome());
+        LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chlp.setMarginEnd(Ui.dp(this, 8));
+        chromeBtn.setLayoutParams(chlp);
+        top.addView(chromeBtn);
+
         TextView menuBtn = tv("⋮", 20f, Ui.color("#2D6CDF"), false);
         menuBtn.setGravity(Gravity.CENTER);
         menuBtn.setBackground(Ui.round(0xFFF2F5FB, 12f, this));
@@ -176,6 +192,26 @@ public class WebAiActivity extends Activity {
         status.setPadding(ph, Ui.dp(this, 5), ph, Ui.dp(this, 5));
         status.setBackgroundColor(Ui.color("#FFFFFF"));
         root.addView(status);
+
+        // ---- تنبيه جوجل: تسجيل الدخول مرفوض جوه التطبيق ----
+        googleHint = new LinearLayout(this);
+        googleHint.setOrientation(LinearLayout.HORIZONTAL);
+        googleHint.setGravity(Gravity.CENTER_VERTICAL);
+        googleHint.setBackgroundColor(Ui.color("#FFF7E6"));
+        googleHint.setPadding(ph, Ui.dp(this, 7), ph, Ui.dp(this, 7));
+        googleHint.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        TextView gh = tv("جوجل بترفض تسجيل الدخول جوه التطبيق — افتحه في كروم.", 11f,
+                Ui.color("#8A5A00"), false);
+        gh.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        googleHint.addView(gh);
+        TextView ghBtn = tv("افتح في كروم", 11f, Ui.color("#2D6CDF"), true);
+        ghBtn.setBackground(Ui.round(0xFFFFFFFF, 10f, this));
+        ghBtn.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+        ghBtn.setOnClickListener(v -> openInChrome());
+        googleHint.addView(ghBtn);
+        googleHint.setVisibility(View.GONE);
+        root.addView(googleHint);
 
         // ---- الويب ----
         webWrap = new FrameLayout(this);
@@ -227,6 +263,7 @@ public class WebAiActivity extends Activity {
                 pageLoaded = false;
                 hideError();
                 status.setText("بيفتح…");
+                updateGoogleHint(url);
                 startWatchdog();
             }
 
@@ -237,6 +274,7 @@ public class WebAiActivity extends Activity {
                 ui.removeCallbacks(watchdog);
                 hideError();
                 status.setText("جاهز — اتكلم أو اكتب في الموقع");
+                updateGoogleHint(url);
                 try {
                     CookieManager.getInstance().flush();
                 } catch (Exception ignored) {
@@ -529,6 +567,22 @@ public class WebAiActivity extends Activity {
         } catch (Exception e) {
             recreate();
         }
+    }
+
+    /** مواقع جوجل: تسجيل الدخول جوه WebView مرفوض — نعرض تنبيه بزرار كروم. */
+    private void updateGoogleHint(String url) {
+        if (googleHint == null) return;
+        boolean google = false;
+        try {
+            String h = Uri.parse(url == null ? "" : url).getHost();
+            if (h != null) {
+                String host = h.toLowerCase();
+                google = host.equals("google.com") || host.endsWith(".google.com")
+                        || host.endsWith("accounts.google.com") || host.endsWith("googleusercontent.com");
+            }
+        } catch (Exception ignored) {
+        }
+        googleHint.setVisibility(google ? View.VISIBLE : View.GONE);
     }
 
     private void openInChrome() {
