@@ -442,13 +442,14 @@ public class MainActivity extends Activity {
             if (v.getPaddingTop() != top) v.setPadding(0, top, 0, 0);
             View nav = findViewById(R.id.bottomNav);
             if (nav != null) {
-                int base = Ui.dp(this, 64);
+                int base = Ui.dp(this, 68);
+                int pad = Ui.dp(this, 6);
                 android.view.ViewGroup.LayoutParams lp = nav.getLayoutParams();
-                if (lp != null && lp.height != base + bottom) {
-                    lp.height = base + bottom;
+                if (lp != null && lp.height != base + bottom + pad) {
+                    lp.height = base + bottom + pad;
                     nav.setLayoutParams(lp);
                 }
-                if (nav.getPaddingBottom() != bottom) nav.setPadding(0, 0, 0, bottom);
+                if (nav.getPaddingBottom() != bottom + pad) nav.setPadding(0, 0, 0, bottom + pad);
             }
             return ins;
         });
