@@ -487,7 +487,7 @@ async function doPull() {
   if (!remote) { setSyncStatus('مش قادر أفك تشفير الملف — الرمز غلط؟', false); return; }
   state = withHelpers(sync.mergeStates({ ...state, model: undefined }, remote));
   localStorage.setItem(LS, JSON.stringify({ ...state, model: undefined }));
-  renderHistory(); updateChrome(); renderProviders();
+  renderHistory(); updateChrome(); renderProviders(); renderFiles();
   setSyncStatus('متزامن ✓ آخر تحديث: ' + new Date(r.file.updatedAt || Date.now()).toLocaleTimeString('ar-EG'), true);
 }
 
@@ -533,6 +533,51 @@ function unpair() {
   lastSha = null;
   localStorage.removeItem(LS_PAIR);
   setSyncStatus('اتفصل الربط — البيانات المحلية لسه موجودة.');
+}
+
+function fmtSize(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' بايت';
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' ك.ب';
+  return (n / 1048576).toFixed(1) + ' م.ب';
+}
+
+function renderFiles() {
+  const box = $('filesList');
+  if (!box) return;
+  const files = state.files || [];
+  box.innerHTML = '';
+  if (!files.length) {
+    box.innerHTML = '<p class="hint">لسه مفيش ملفات متزامنة من التطبيق.</p>';
+    return;
+  }
+  files.slice(0, 40).forEach(f => {
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    const name = document.createElement('span');
+    name.className = 'file-name';
+    name.textContent = f.name || 'ملف';
+    const meta = document.createElement('span');
+    meta.className = 'hint';
+    meta.textContent = fmtSize(f.size) + (f.ts ? ' · ' + new Date(f.ts).toLocaleDateString('ar-EG') : '');
+    row.appendChild(name);
+    row.appendChild(meta);
+    if (f.data) {
+      const a = document.createElement('a');
+      a.className = 'btn ghost';
+      a.textContent = 'تنزيل';
+      a.href = 'data:' + (f.mime || 'application/octet-stream') + ';base64,' + f.data;
+      a.download = f.name || 'musaed-file';
+      row.appendChild(a);
+    }
+    box.appendChild(row);
+  });
+  if (files.length > 40) {
+    const more = document.createElement('p');
+    more.className = 'hint';
+    more.textContent = 'و' + (files.length - 40) + ' ملف كمان في التطبيق.';
+    box.appendChild(more);
+  }
 }
 
 // ---------- ربط الأزرار ----------
@@ -601,3 +646,4 @@ if (pairing) doPull();
 if (!(state.keys[state.defaultProvider] || '').trim()) {
   setTimeout(() => toast('حط مفتاح مزود من الإعدادات عشان أقدر أجاوب على أي سؤال'), 800);
 }
+renderFiles();
