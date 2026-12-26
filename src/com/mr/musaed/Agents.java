@@ -324,23 +324,26 @@ public final class Agents {
             String sub = Logo.cutStyleWords(designSub(task));
             String iname = "logo-" + asciiSlug(a) + "-" + stamp() + ".png";
             try {
-                // المارك من موديل الصور، وبعدين ينضف: خلفية تشيل، لونين، قص على الحبر
-                LogoGen.Mark mk = LogoGen.make(iconKey, dir, brand);
-                if (!mk.ok || mk.bmp == null) {
-                    out.error = "الموديل مطلعش شكل نضيف يصلح مارك"
-                            + (mk.error == null || mk.error.isEmpty() ? "" : " (" + mk.error + ")")
-                            + " — جرّب تاني بعد دقيقة، أو غيّر وصف النشاط شوية.";
-                    return out;
+                // المارك بيترسم بالكود فورًا. الموديل اختياري بس لو الطلب قال «بالموديل».
+                String kind = LogoMarks.forDirection(dir);
+                boolean useModel = lower(task).contains("بالموديل") || lower(task).contains("موديل الصور");
+                android.graphics.Bitmap modelMark = null;
+                if (useModel) {
+                    LogoGen.Mark mk = LogoGen.make(iconKey, dir, brand);
+                    if (mk.ok && mk.bmp != null) modelMark = mk.bmp;
                 }
-                android.graphics.Bitmap bm = Logo.render(c, 1080, head, sub, mk.bmp, fam, dir, brand);
+                android.graphics.Bitmap bm = modelMark == null
+                        ? Logo.render(c, 1080, head, sub, kind, fam, dir, brand)
+                        : Logo.render(c, 1080, head, sub, modelMark, kind, fam, dir, brand);
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
                 bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
                 Library.add(c, iname, "image/png", bos.toByteArray());
                 out.image = iname;
                 out.ok = true;
                 out.text = "لوجو «" + head + "» — اتجاه " + Logo.directionArabic(dir)
-                        + " بخط " + Logo.familyArabic(fam) + ". المارك متولّد من الموديل ومتنضف: خلفية متشالة، لون واحد، مقصوص على الحبر."
-                        + " عايز اتجاه تاني (" + nextStyleHint(dir) + ")؟ قوللي.";
+                        + " بخط " + Logo.familyArabic(fam) + "، والمارك " + LogoMarks.arabicName(kind)
+                        + " مرسوم بالكود بنسب محسوبة" + (modelMark == null ? "" : " (النسخة دي بالموديل)") + "."
+                        + " عايز اتجاه تاني (" + nextStyleHint(dir) + ") أو مارك تاني؟ قوللي.";
                 out.saved = iname;
             } catch (Exception e) {
                 out.error = "مش قادر أطلع اللوجو";

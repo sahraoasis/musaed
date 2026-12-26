@@ -149,8 +149,25 @@ public final class Logo {
     }
 
     /** بيرسم اللوجو: مارك من موديل الصور + الاسم بخط عربي مدمج. */
-    public static Bitmap render(Context ctx, int size, String name, String tagline, Bitmap mark,
+    /** مرجع المارك: إما شكل مرسوم بالكود، أو صورة من الموديل لو طلبت صريحة. */
+    static final class MarkRef {
+        final Bitmap model;
+        final String kind;
+        MarkRef(Bitmap model, String kind) { this.model = model; this.kind = kind; }
+    }
+
+    public static Bitmap render(Context ctx, int size, String name, String tagline, String markKind,
                                 String family, String direction, int brand) {
+        return render(ctx, size, name, tagline, new MarkRef(null, markKind), family, direction, brand);
+    }
+
+    public static Bitmap render(Context ctx, int size, String name, String tagline, Bitmap modelMark,
+                                String markKind, String family, String direction, int brand) {
+        return render(ctx, size, name, tagline, new MarkRef(modelMark, markKind), family, direction, brand);
+    }
+
+    static Bitmap render(Context ctx, int size, String name, String tagline, MarkRef mark,
+                         String family, String direction, int brand) {
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bm);
         String dir = direction == null || direction.isEmpty() ? "minimal" : direction;
@@ -203,14 +220,17 @@ public final class Logo {
         cv.drawText(s, cx, baseline, p);
     }
 
-    /** بيرسم المارك بلون واحد في مربع d. */
-    private static void mark(Canvas cv, Bitmap bm, float cx, float cy, float d, int color) {
-        if (bm == null) return;
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setFilterBitmap(true);
-        p.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
-        RectF dst = new RectF(cx - d / 2f, cy - d / 2f, cx + d / 2f, cy + d / 2f);
-        cv.drawBitmap(bm, null, dst, p);
+    /** بيرسم المارك: صورة الموديل لو موجودة، وإلا الشكل الهندسي المرسوم بالكود. */
+    private static void mark(Canvas cv, MarkRef mk, float cx, float cy, float d, int color) {
+        if (mk != null && mk.model != null) {
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setFilterBitmap(true);
+            p.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+            RectF dst = new RectF(cx - d / 2f, cy - d / 2f, cx + d / 2f, cy + d / 2f);
+            cv.drawBitmap(mk.model, null, dst, p);
+            return;
+        }
+        LogoMarks.draw(cv, mk == null ? "meem" : mk.kind, cx, cy, d, color);
     }
 
     private static void fill(Canvas cv, int color) {
@@ -218,11 +238,11 @@ public final class Logo {
     }
 
     /** ١) مينيمال: مارك صغير فوق اسم كبير، فضاء أبيض كتير. */
-    private static void drawMinimal(Canvas cv, int size, String n, String tg, Bitmap mk, int brand,
+    private static void drawMinimal(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
                                     Typeface bold, Typeface light) {
         fill(cv, 0xFFFFFFFF);
-        float md = size * 0.165f;
-        Paint np = textPaint(0xFF111827, bold, size * 0.150f);
+        float md = size * 0.205f;
+        Paint np = textPaint(0xFF111827, bold, size * 0.145f);
         fit(np, n, size * 0.74f);
         float ns = np.getTextSize();
         float nh = inkH(np, n);
@@ -243,7 +263,7 @@ public final class Logo {
     }
 
     /** ٢) هندسي: مارك كبير على اليمين والاسم جنبه. */
-    private static void drawGeometric(Canvas cv, int size, String n, String tg, Bitmap mk, int brand,
+    private static void drawGeometric(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
                                       Typeface bold, Typeface light) {
         fill(cv, 0xFFF4F7F6);
         float md = size * 0.33f;
@@ -271,39 +291,51 @@ public final class Logo {
         if (!tg.isEmpty()) drawInk(cv, tg, tcx, ty + nh + g2 + th / 2f, tp);
     }
 
-    /** ٣) ختم: حلقة رقيقة والمارك والاسم جواها. */
-    private static void drawEmblem(Canvas cv, int size, String n, String tg, Bitmap mk, int brand,
+    /** ٣) ختم: مارك كبير بين شرطتين رفيعتين والاسم بينهم — إطار مطبعي، مش دايرة. */
+    private static void drawEmblem(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
                                    Typeface bold, Typeface light) {
         fill(cv, 0xFFF7F5F0);
-        float cx = size / 2f, cy = size / 2f;
-        float r = size * 0.305f;
-        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-        ring.setStyle(Paint.Style.STROKE);
-        ring.setStrokeWidth(size * 0.009f);
-        ring.setColor(0xFFC9A227);
-        cv.drawCircle(cx, cy, r, ring);
-        Paint thin = new Paint(Paint.ANTI_ALIAS_FLAG);
-        thin.setStyle(Paint.Style.STROKE);
-        thin.setStrokeWidth(size * 0.0035f);
-        thin.setColor(0xFFC9A227);
-        cv.drawCircle(cx, cy, r - size * 0.028f, thin);
-        float md = size * 0.19f;
-        mark(cv, mk, cx, cy - size * 0.075f, md, brand);
-        Paint np = textPaint(0xFF10243E, bold, size * 0.082f);
-        fit(np, n, r * 1.35f);
-        drawInk(cv, n, cx, cy + size * 0.085f, np);
+        float md = size * 0.275f;
+        Paint np = textPaint(0xFF10243E, bold, size * 0.098f);
+        fit(np, n, size * 0.62f);
+        float nh = inkH(np, n);
+        Paint tp = textPaint(0xFF6B6F76, light, size * 0.032f);
+        float th = 0f;
         if (!tg.isEmpty()) {
-            Paint tp = textPaint(0xFF6B6F76, light, size * 0.030f);
-            fit(tp, tg, r * 1.25f);
-            drawInk(cv, tg, cx, cy + size * 0.145f, tp);
+            fit(tp, tg, size * 0.50f);
+            th = inkH(tp, tg);
         }
+        float ruleW = size * 0.44f;
+        float ruleH = size * 0.0045f;
+        float g1 = size * 0.055f;
+        float g2 = size * 0.045f;
+        float total = ruleH + g1 + md + g1 + nh + (tg.isEmpty() ? 0 : g2 + th) + g1 + ruleH;
+        float top = (size - total) / 2f;
+        Paint rp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rp.setColor(0xFFC9A227);
+        float y = top;
+        cv.drawRoundRect(new RectF(size / 2f - ruleW / 2f, y, size / 2f + ruleW / 2f, y + ruleH),
+                ruleH / 2f, ruleH / 2f, rp);
+        y += ruleH + g1;
+        mark(cv, mk, size / 2f, y + md / 2f, md, brand);
+        y += md + g1;
+        drawInk(cv, n, size / 2f, y + nh / 2f, np);
+        y += nh;
+        if (!tg.isEmpty()) {
+            y += g2;
+            drawInk(cv, tg, size / 2f, y + th / 2f, tp);
+            y += th;
+        }
+        y += g1;
+        cv.drawRoundRect(new RectF(size / 2f - ruleW / 2f, y, size / 2f + ruleW / 2f, y + ruleH),
+                ruleH / 2f, ruleH / 2f, rp);
     }
 
     /** ٤) خط: مارك صغير، شرطة رفيعة، واسم بوزن خفيف. */
-    private static void drawLine(Canvas cv, int size, String n, String tg, Bitmap mk, int brand,
+    private static void drawLine(Canvas cv, int size, String n, String tg, MarkRef mk, int brand,
                                  Typeface bold, Typeface light) {
         fill(cv, 0xFFFFFFFF);
-        float md = size * 0.135f;
+        float md = size * 0.195f;
         Paint np = textPaint(0xFF27272A, light, size * 0.115f);
         fit(np, n, size * 0.70f);
         float ns = np.getTextSize();
