@@ -103,72 +103,93 @@ public final class Logo {
         return bm;
     }
 
-    /** أيقونات هندسية بسيطة، كلها مقروءة في حجم صغير. */
+    /** أيقونات هندسية بسيطة، كلها مقروءة في حجم صغير ومتصلة من غير قطع طايرة. */
     static void drawIcon(Canvas cv, String key, float cx, float cy, float s, Paint stroke, Paint fill) {
         float h = s / 2f;
         Path path = new Path();
         switch (key == null ? "spark" : key) {
             case "coffee": {
-                // كوباية + مقبض + بخار
-                float top = cy - h * 0.55f;
-                float bot = cy + h * 0.55f;
-                float left = cx - h * 0.62f;
-                float right = cx + h * 0.42f;
+                // كوباية مفتوحة من فوق: حرف مستقيم + بخار + مقبض متصل بالجسم
+                float top = cy - h * 0.34f;
+                float bot = cy + h * 0.50f;
+                float left = cx - h * 0.54f;
+                float right = cx + h * 0.12f;
                 path.moveTo(left, top);
-                path.lineTo(left, bot - h * 0.18f);
-                path.quadTo(left, bot, left + h * 0.2f, bot);
-                path.lineTo(right - h * 0.2f, bot);
-                path.quadTo(right, bot, right, bot - h * 0.18f);
+                path.lineTo(left, bot - h * 0.16f);
+                path.quadTo(left, bot, left + h * 0.16f, bot);
+                path.lineTo(right - h * 0.16f, bot);
+                path.quadTo(right, bot, right, bot - h * 0.16f);
                 path.lineTo(right, top);
-                path.close();
                 cv.drawPath(path, stroke);
-                RectF handle = new RectF(right - h * 0.05f, top + h * 0.18f,
-                        right + h * 0.5f, top + h * 0.95f);
-                cv.drawArc(handle, -80, 160, false, stroke);
-                cv.drawLine(cx - h * 0.28f, top - h * 0.35f, cx - h * 0.28f, top - h * 0.05f, stroke);
-                cv.drawLine(cx + h * 0.12f, top - h * 0.42f, cx + h * 0.12f, top - h * 0.05f, stroke);
+                // المقبض: بيبدأ وينتهي على حرف الجسم
+                path.reset();
+                path.moveTo(right, top + h * 0.14f);
+                path.cubicTo(right + h * 0.46f, top + h * 0.16f,
+                        right + h * 0.46f, bot - h * 0.30f,
+                        right, bot - h * 0.26f);
+                cv.drawPath(path, stroke);
+                // حرف الكوباية أعرض من الجسم
+                cv.drawLine(left - h * 0.10f, top, right + h * 0.10f, top, stroke);
+                // بخار: موجتين فوق الحرف
+                path.reset();
+                path.moveTo(cx - h * 0.30f, top - h * 0.16f);
+                path.quadTo(cx - h * 0.12f, top - h * 0.32f, cx - h * 0.30f, top - h * 0.48f);
+                cv.drawPath(path, stroke);
+                path.reset();
+                path.moveTo(cx + h * 0.02f, top - h * 0.16f);
+                path.quadTo(cx + h * 0.20f, top - h * 0.32f, cx + h * 0.02f, top - h * 0.48f);
+                cv.drawPath(path, stroke);
                 break;
             }
             case "leaf": {
-                path.moveTo(cx + h * 0.62f, cy - h * 0.62f);
-                path.quadTo(cx - h * 0.75f, cy - h * 0.55f, cx - h * 0.45f, cy + h * 0.45f);
-                path.quadTo(cx + h * 0.35f, cy + h * 0.72f, cx + h * 0.62f, cy - h * 0.62f);
+                // ورقة لوزية مدببة + عرق + ساق متصلة
+                path.moveTo(cx + h * 0.58f, cy - h * 0.58f);
+                path.quadTo(cx - h * 0.86f, cy - h * 0.34f, cx - h * 0.06f, cy + h * 0.60f);
+                path.quadTo(cx + h * 0.64f, cy + h * 0.06f, cx + h * 0.58f, cy - h * 0.58f);
                 cv.drawPath(path, stroke);
-                cv.drawLine(cx - h * 0.35f, cy + h * 0.35f, cx + h * 0.45f, cy - h * 0.45f, stroke);
+                cv.drawLine(cx - h * 0.06f, cy + h * 0.60f, cx + h * 0.48f, cy - h * 0.46f, stroke);
+                cv.drawLine(cx - h * 0.06f, cy + h * 0.60f, cx - h * 0.40f, cy + h * 0.74f, stroke);
                 break;
             }
             case "pen": {
-                path.moveTo(cx - h * 0.6f, cy + h * 0.6f);
-                path.lineTo(cx - h * 0.38f, cy + h * 0.05f);
-                path.lineTo(cx + h * 0.25f, cy - h * 0.6f);
-                path.lineTo(cx + h * 0.6f, cy - h * 0.25f);
-                path.lineTo(cx - h * 0.05f, cy + h * 0.38f);
+                // قلم: جسم + سن مدبب، قطعة واحدة
+                path.moveTo(cx - h * 0.60f, cy + h * 0.62f);
+                path.lineTo(cx - h * 0.36f, cy + h * 0.06f);
+                path.lineTo(cx + h * 0.26f, cy - h * 0.60f);
+                path.lineTo(cx + h * 0.60f, cy - h * 0.26f);
+                path.lineTo(cx - h * 0.02f, cy + h * 0.38f);
                 path.close();
                 cv.drawPath(path, stroke);
-                cv.drawLine(cx - h * 0.05f, cy + h * 0.38f, cx - h * 0.6f, cy + h * 0.6f, stroke);
                 break;
             }
             case "camera": {
-                RectF body = new RectF(cx - h * 0.72f, cy - h * 0.4f, cx + h * 0.72f, cy + h * 0.55f);
+                RectF body = new RectF(cx - h * 0.72f, cy - h * 0.34f, cx + h * 0.72f, cy + h * 0.58f);
                 cv.drawRoundRect(body, h * 0.18f, h * 0.18f, stroke);
-                cv.drawCircle(cx, cy + h * 0.07f, h * 0.3f, stroke);
-                cv.drawLine(cx - h * 0.25f, cy - h * 0.4f, cx - h * 0.12f, cy - h * 0.62f, stroke);
-                cv.drawLine(cx + h * 0.12f, cy - h * 0.62f, cx + h * 0.25f, cy - h * 0.4f, stroke);
+                cv.drawCircle(cx, cy + h * 0.12f, h * 0.30f, stroke);
+                // بروز الفلاش: مفتوح من تحت ومتصل بجسم الكاميرا
+                path.moveTo(cx - h * 0.30f, cy - h * 0.34f);
+                path.lineTo(cx - h * 0.30f, cy - h * 0.52f);
+                path.quadTo(cx - h * 0.30f, cy - h * 0.62f, cx - h * 0.18f, cy - h * 0.62f);
+                path.lineTo(cx + h * 0.12f, cy - h * 0.62f);
+                path.quadTo(cx + h * 0.24f, cy - h * 0.62f, cx + h * 0.24f, cy - h * 0.52f);
+                path.lineTo(cx + h * 0.24f, cy - h * 0.34f);
+                cv.drawPath(path, stroke);
                 break;
             }
             case "fork": {
+                // شوكة: ٣ أسنان + رأس + ساق
                 for (int i = -1; i <= 1; i++) {
-                    float x = cx + i * h * 0.28f;
-                    cv.drawLine(x, cy - h * 0.62f, x, cy - h * 0.05f, stroke);
+                    float x = cx + i * h * 0.30f;
+                    cv.drawLine(x, cy - h * 0.64f, x, cy - h * 0.06f, stroke);
                 }
-                cv.drawLine(cx - h * 0.28f, cy - h * 0.05f, cx + h * 0.28f, cy - h * 0.05f, stroke);
-                cv.drawLine(cx, cy - h * 0.05f, cx, cy + h * 0.62f, stroke);
+                cv.drawLine(cx - h * 0.30f, cy - h * 0.06f, cx + h * 0.30f, cy - h * 0.06f, stroke);
+                cv.drawLine(cx, cy - h * 0.06f, cx, cy + h * 0.64f, stroke);
                 break;
             }
             case "star": {
                 for (int i = 0; i < 10; i++) {
                     double ang = -Math.PI / 2 + i * Math.PI / 5;
-                    float r = (i % 2 == 0) ? h * 0.68f : h * 0.3f;
+                    float r = (i % 2 == 0) ? h * 0.70f : h * 0.30f;
                     float x = cx + (float) Math.cos(ang) * r;
                     float y = cy + (float) Math.sin(ang) * r;
                     if (i == 0) path.moveTo(x, y);
@@ -179,46 +200,48 @@ public final class Logo {
                 break;
             }
             case "heart": {
-                path.moveTo(cx, cy + h * 0.6f);
-                path.cubicTo(cx - h * 1.1f, cy - h * 0.15f, cx - h * 0.45f, cy - h * 0.8f, cx, cy - h * 0.28f);
-                path.cubicTo(cx + h * 0.45f, cy - h * 0.8f, cx + h * 1.1f, cy - h * 0.15f, cx, cy + h * 0.6f);
+                path.moveTo(cx, cy + h * 0.62f);
+                path.cubicTo(cx - h * 1.05f, cy - h * 0.14f, cx - h * 0.46f, cy - h * 0.82f, cx, cy - h * 0.26f);
+                path.cubicTo(cx + h * 0.46f, cy - h * 0.82f, cx + h * 1.05f, cy - h * 0.14f, cx, cy + h * 0.62f);
                 cv.drawPath(path, stroke);
                 break;
             }
             case "cart": {
-                cv.drawLine(cx - h * 0.7f, cy - h * 0.55f, cx - h * 0.45f, cy - h * 0.55f, stroke);
-                path.moveTo(cx - h * 0.42f, cy - h * 0.5f);
-                path.lineTo(cx - h * 0.2f, cy + h * 0.25f);
-                path.lineTo(cx + h * 0.55f, cy + h * 0.25f);
-                path.lineTo(cx + h * 0.72f, cy - h * 0.28f);
-                path.lineTo(cx - h * 0.32f, cy - h * 0.28f);
+                // عربة: المقبض والسلة خط واحد، والعجلين لامسين السلة
+                path.moveTo(cx - h * 0.76f, cy - h * 0.58f);
+                path.lineTo(cx - h * 0.48f, cy - h * 0.58f);
+                path.lineTo(cx - h * 0.22f, cy + h * 0.20f);
+                path.lineTo(cx + h * 0.56f, cy + h * 0.20f);
+                path.lineTo(cx + h * 0.74f, cy - h * 0.36f);
+                path.lineTo(cx - h * 0.34f, cy - h * 0.36f);
                 cv.drawPath(path, stroke);
-                cv.drawCircle(cx - h * 0.05f, cy + h * 0.55f, h * 0.1f, fill);
-                cv.drawCircle(cx + h * 0.45f, cy + h * 0.55f, h * 0.1f, fill);
+                cv.drawCircle(cx - h * 0.08f, cy + h * 0.48f, h * 0.17f, fill);
+                cv.drawCircle(cx + h * 0.44f, cy + h * 0.48f, h * 0.17f, fill);
                 break;
             }
             case "home": {
-                path.moveTo(cx - h * 0.65f, cy - h * 0.02f);
-                path.lineTo(cx, cy - h * 0.62f);
-                path.lineTo(cx + h * 0.65f, cy - h * 0.02f);
+                // بيت: سقف + حوائط بتعدّي خط السقف فبتتصل بيه
+                path.moveTo(cx - h * 0.68f, cy - h * 0.02f);
+                path.lineTo(cx, cy - h * 0.66f);
+                path.lineTo(cx + h * 0.68f, cy - h * 0.02f);
                 cv.drawPath(path, stroke);
                 path.reset();
-                path.moveTo(cx - h * 0.48f, cy - h * 0.1f);
-                path.lineTo(cx - h * 0.48f, cy + h * 0.6f);
-                path.lineTo(cx + h * 0.48f, cy + h * 0.6f);
-                path.lineTo(cx + h * 0.48f, cy - h * 0.1f);
+                path.moveTo(cx - h * 0.46f, cy - h * 0.34f);
+                path.lineTo(cx - h * 0.46f, cy + h * 0.62f);
+                path.lineTo(cx + h * 0.46f, cy + h * 0.62f);
+                path.lineTo(cx + h * 0.46f, cy - h * 0.34f);
                 cv.drawPath(path, stroke);
                 break;
             }
             default: {
                 // شرارة
-                path.moveTo(cx, cy - h * 0.7f);
+                path.moveTo(cx, cy - h * 0.72f);
                 path.lineTo(cx + h * 0.18f, cy - h * 0.18f);
-                path.lineTo(cx + h * 0.7f, cy);
+                path.lineTo(cx + h * 0.72f, cy);
                 path.lineTo(cx + h * 0.18f, cy + h * 0.18f);
-                path.lineTo(cx, cy + h * 0.7f);
+                path.lineTo(cx, cy + h * 0.72f);
                 path.lineTo(cx - h * 0.18f, cy + h * 0.18f);
-                path.lineTo(cx - h * 0.7f, cy);
+                path.lineTo(cx - h * 0.72f, cy);
                 path.lineTo(cx - h * 0.18f, cy - h * 0.18f);
                 path.close();
                 cv.drawPath(path, stroke);
