@@ -313,13 +313,28 @@ public final class Agents {
         String model = p.model(prov);
         String system = systemFor(a, firstMessage);
 
-        // طلب تصميم/صورة: بنولّد صورة حقيقية بدل كلام عن التصميم
+        // طلب تصميم/صورة: صورة من الموديل + النص العربي مرسوم بالكود فوقها
         if (wantsVisual(a, task)) {
-            ImageGen.Result ir = ImageGen.generate(Design.bgPrompt(task, Design.TPLS[0]), 768, 768);
+            Design.Tpl tpl = Design.guess(task);
+            String head = designHeadline(task, tpl);
+            String sub = designSub(task);
+            ImageGen.Result ir = ImageGen.generate(Design.bgPrompt(task, tpl), 768, 768);
+            android.graphics.Bitmap bg = null;
             if (ir != null && ir.ok && ir.image != null && ir.image.length > 1000) {
-                String iname = "agent-" + asciiSlug(a) + "-" + stamp() + ".png";
-                Library.add(c, iname, "image/png", ir.image);
+                try {
+                    bg = android.graphics.BitmapFactory.decodeByteArray(ir.image, 0, ir.image.length);
+                } catch (Exception ignored) {
+                }
+            }
+            String iname = "design-" + asciiSlug(a) + "-" + stamp() + ".png";
+            try {
+                android.graphics.Bitmap out2 = Design.render(tpl, bg, head, sub, Design.badgeFrom(task));
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                out2.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
+                Library.add(c, iname, "image/png", bos.toByteArray());
                 out.image = iname;
+            } catch (Exception e) {
+                out.image = "";
             }
             AiClient.Reply cap = AiClient.askAs(prov, key, model,
                     "طلب المستخدم: " + task + "\nاكتب تعليق عربي قصير (سطرين بحد أقصى): الفكرة والألوان. "
@@ -328,10 +343,11 @@ public final class Agents {
             out.ok = true;
             String caption = cap.ok && cap.text != null ? cap.text.trim() : "";
             if (out.image.isEmpty()) {
-                out.text = "الصورة مش اتولدت" + (ir == null ? "" : ": " + ir.error)
+                out.text = "مش قادر أطلع التصميم" + (ir == null || ir.ok ? "" : ": " + ir.error)
                         + (caption.isEmpty() ? "" : "\n" + caption);
             } else {
-                out.text = caption.isEmpty() ? "التصميم جاهز — لو عايز تعديل قولّي (لون، شكل، نص)." : caption;
+                String note = (ir != null && ir.ok) ? "" : "\n(الخلفية المولّدة مش جاهزة — عملت التصميم بخلفية لون.)";
+                out.text = (caption.isEmpty() ? "التصميم جاهز — عدّل النص أو الألوان وأقولك." : caption) + note;
                 out.saved = out.image;
             }
             return out;
@@ -356,6 +372,30 @@ public final class Agents {
         }
         out.saved = fileOutput(c, a, task, out.text);
         return out;
+    }
+
+    /** اسم العلامة/العنوان من الطلب: «لوجو لمقهى مزاج» ← «مقهى مزاج». */
+    static String designHeadline(String task, Design.Tpl tpl) {
+        String t = task == null ? "" : task.trim();
+        String[] marks = {"لوجو", "شعار", "بوست", "ستوري", "ستورى", "بانر", "غلاف", "تصميم", "اعلان", "إعلان"};
+        for (String m : marks) {
+            int i = t.indexOf(m);
+            if (i < 0) continue;
+            String rest = t.substring(i + m.length()).trim();
+            rest = rest.replaceFirst("^(ل|في|عن|من|خاص بـ|خاص ل) +", "").trim();
+            rest = rest.replaceAll("\\s*(خصم|عرض)\\s*\\d+.*$", "").trim();
+            if (rest.length() >= 3) return rest.length() > 34 ? rest.substring(0, 34) : rest;
+        }
+        String h = Design.headlineFrom(t);
+        return h.isEmpty() ? (tpl == null ? "تصميم" : tpl.label) : h;
+    }
+
+    static String designSub(String task) {
+        String t = task == null ? "" : task.trim();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(خصم\\s*\\d{1,2}\\s*[٪%])").matcher(t);
+        if (m.find()) return m.group(1);
+        return "";
     }
 
     /** يحفظ ناتج الوكيل في مكتبة الملفات (Markdown، وExcel لو فيه جدول). */

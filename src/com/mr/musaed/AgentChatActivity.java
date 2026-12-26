@@ -158,7 +158,17 @@ public class AgentChatActivity extends Activity {
 
     private void renderMessages() {
         msgs.removeAllViews();
-        List<Agents.Msg> hist = Agents.history(this, agent.id);
+        List<Agents.Msg> hist;
+        try {
+            hist = Agents.history(this, agent.id);
+        } catch (Exception e) {
+            TextView err = tv("تعذّر تحميل المحادثة — دوس «مسح» وجرب تاني، أو اقفل الشاشة وافتحها.",
+                    12.5f, Ui.color("#B42318"), false);
+            err.setGravity(Gravity.CENTER);
+            err.setPadding(0, Ui.dp(this, 24), 0, 0);
+            msgs.addView(err);
+            return;
+        }
         if (hist.isEmpty()) {
             TextView hint = tv("ابعت أول مهمة لـ " + agent.name + ".\nمثال: «اعمل جدول مصاريف شهر بند »",
                     12.5f, Ui.color("#667085"), false);
@@ -215,9 +225,10 @@ public class AgentChatActivity extends Activity {
             t.setLineSpacing(Ui.dp(this, 2), 1f);
             t.setBackground(Ui.round(m.user ? 0xFF2D6CDF : 0xFFFFFFFF, 16f, this));
             t.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 0.88f);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             t.setLayoutParams(tlp);
+            t.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.84f));
             col.addView(t);
         }
 
